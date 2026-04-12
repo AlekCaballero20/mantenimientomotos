@@ -80,11 +80,21 @@
   /* =========================
      DOM refs (dashboard)
   ========================= */
-  const $kmActual     = qs('#kmActual');
-  const $kpiLastEvent = qs('#kpiLastEvent');
-  const $kpiReminders = qs('#kpiReminders');
-  const $kpiFuelPerf  = qs('#kpiFuelPerf');
-  const $alertsList   = qs('#alertsList');
+  const $kmActual          = qs('#kmActual');
+  const $kpiLastEvent      = qs('#kpiLastEvent');
+  const $kpiReminders      = qs('#kpiReminders');
+  const $kpiFuelPerf       = qs('#kpiFuelPerf');
+  const $kpiCostPerKm      = qs('#kpiCostPerKm');
+  const $kpiSpendMonth     = qs('#kpiSpendMonth');
+  const $kpiSpendMonthHint = qs('#kpiSpendMonthHint');
+  const $dashboardTitle    = qs('#dashboardTitle');
+  const $dashboardSubtitle = qs('#dashboardSubtitle');
+  const $fuelPanelTitle    = qs('#fuelPanelTitle');
+  const $fuelPanelBody     = qs('#fuelPanelBody');
+  const $fuelPanelStats    = qs('#fuelPanelStats');
+  const $fuelPanelList     = qs('#fuelPanelList');
+  const $recentActivityList = qs('#recentActivityList');
+  const $alertsList        = qs('#alertsList');
 
   /* =========================
      DOM refs (docs cards)
@@ -197,7 +207,8 @@
     const emptyDocs = { soat: null, rtm: null, imp: null };
 
     return {
-      version: 4,
+      version: 5,
+      updated_at: null,
       selected_moto: 'apache200',
       motos: {
         apache200: { meta:{ id:'apache200', name:'Apache 200', cc:200, plate:'' }, events: [], docs: { ...emptyDocs }, reminders: clone(baseReminders) },
@@ -324,7 +335,7 @@
       const base = defaultStore();
       store.motos = base.motos;
       store.selected_moto = base.selected_moto;
-      store.version = 4;
+      store.version = 5;
       return store;
     }
 
@@ -406,7 +417,7 @@
     store.selected_moto = (sel && store.motos[sel]) ? sel : anyKey;
 
     // 8) version marker
-    store.version = 4;
+    store.version = 5;
 
     return store;
   }
@@ -452,12 +463,17 @@
   function saveStore(store){
     // Siempre saneamos antes de guardar (sin reinyectar defaults por la fuerza)
     const clean = ensureStoreShape(store);
+    clean.version = 5;
+    clean.updated_at = new Date().toISOString();
     const ok = safeLocalStorageSet(STORAGE_KEY, JSON.stringify(clean));
     if(!ok){
       toast('No se pudo guardar. Storage bloqueado (incógnito/permisos).', 'bad', 4200);
       setStatus('Error guardando (storage bloqueado)', 'bad');
     } else {
       setStatus('Guardado ✅', 'ok', 1100);
+    }
+    if(ok){
+      try{ globalThis.MotoLogCloud?.queueSync?.(clean); } catch {}
     }
     return ok;
   }
@@ -570,6 +586,8 @@
      Form: abrir/cerrar/subforms
   ========================= */
   function showFormForType(type){
+    const repForm = qs('#subformRepuesto');
+    const symForm = qs('#subformSintoma');
     currentType = type;
 
     if(formTitle) formTitle.textContent = `Nuevo ${humanType(type)}`;
@@ -580,14 +598,25 @@
 
     if(subGasolina)      subGasolina.hidden      = (type !== 'gasolina');
     if(subMantenimiento) subMantenimiento.hidden = (type !== 'mantenimiento');
-    if(subRepuesto)      subRepuesto.hidden      = (type !== 'repuesto');
-    if(subSintoma)       subSintoma.hidden       = (type !== 'sintoma');
+    if(subRepuesto || repForm) (subRepuesto || repForm).hidden = (type !== 'repuesto');
+    if(subSintoma || symForm)  (subSintoma || symForm).hidden  = (type !== 'sintoma');
 
     setStatus(`Registrando: ${humanType(type)}`, 'ok', 1200);
+    try{ window.dispatchEvent(new CustomEvent('motolog:form-type', { detail:{ type } })); } catch {}
     setTimeout(() => { try { $km?.focus(); } catch {} }, 0);
   }
 
   function closeForm(){
+    const fuelFullTank = qs('#fuelFullTank');
+    const repCategoria = $repCategoria || qs('#repCategoria');
+    const repNombre = $repNombre || qs('#repNombre');
+    const repMarca = $repMarca || qs('#repMarca');
+    const repRef = $repRef || qs('#repRef');
+    const repGarantiaFecha = $repGarantiaFecha || qs('#repGarantiaFecha');
+    const repGarantiaKm = $repGarantiaKm || qs('#repGarantiaKm');
+    const sinCategoria = $sinCategoria || qs('#sinCategoria');
+    const sinSeveridad = $sinSeveridad || qs('#sinSeveridad');
+    const sinRepite = $sinRepite || qs('#sinRepite');
     if(formSection) setHidden(formSection, true);
 
     if($fecha) $fecha.value = '';
@@ -598,36 +627,59 @@
     if($fuelLitros) $fuelLitros.value = '';
     if($fuelPrecioLitro) $fuelPrecioLitro.value = '';
     if($fuelEstacion) $fuelEstacion.value = '';
+    if(fuelFullTank) fuelFullTank.checked = false;
 
     if($mntTipo) $mntTipo.value = 'preventivo';
     if($mntTaller) $mntTaller.value = '';
     [$chkAceite,$chkFiltroAire,$chkFiltroAceite,$chkFrenos,$chkCadena,$chkLuces].forEach(x=>{ if(x) x.checked=false; });
 
-    if($repCategoria) $repCategoria.value = 'motor';
-    if($repNombre) $repNombre.value = '';
-    if($repMarca) $repMarca.value = '';
-    if($repRef) $repRef.value = '';
-    if($repGarantiaFecha) $repGarantiaFecha.value = '';
-    if($repGarantiaKm) $repGarantiaKm.value = '';
+    if(repCategoria) repCategoria.value = 'motor';
+    if(repNombre) repNombre.value = '';
+    if(repMarca) repMarca.value = '';
+    if(repRef) repRef.value = '';
+    if(repGarantiaFecha) repGarantiaFecha.value = '';
+    if(repGarantiaKm) repGarantiaKm.value = '';
 
-    if($sinCategoria) $sinCategoria.value = 'motor';
-    if($sinSeveridad) $sinSeveridad.value = '3';
-    if($sinRepite) $sinRepite.checked = false;
+    if(sinCategoria) sinCategoria.value = 'motor';
+    if(sinSeveridad) sinSeveridad.value = '3';
+    if(sinRepite) sinRepite.checked = false;
 
     currentType = null;
     setStatus('Listo', 'ok', 900);
+    try{ window.dispatchEvent(new CustomEvent('motolog:form-cleared')); } catch {}
   }
 
   /* =========================
      Guardar evento
   ========================= */
   function buildEventFromForm(){
+    const fuelFullTank = qs('#fuelFullTank');
+    const repForm = subRepuesto || qs('#subformRepuesto');
+    const symForm = subSintoma || qs('#subformSintoma');
+    const repCategoria = $repCategoria || qs('#repCategoria');
+    const repNombre = $repNombre || qs('#repNombre');
+    const repMarca = $repMarca || qs('#repMarca');
+    const repRef = $repRef || qs('#repRef');
+    const repGarantiaFecha = $repGarantiaFecha || qs('#repGarantiaFecha');
+    const repGarantiaKm = $repGarantiaKm || qs('#repGarantiaKm');
+    const sinCategoria = $sinCategoria || qs('#sinCategoria');
+    const sinSeveridad = $sinSeveridad || qs('#sinSeveridad');
+    const sinRepite = $sinRepite || qs('#sinRepite');
     const fecha = $fecha ? $fecha.value : '';
     const kmRaw = $km ? $km.value : '';
     const km    = Number(kmRaw);
-    const descripcion = $desc ? $desc.value.trim() : '';
+    const descripcionRaw = $desc ? $desc.value.trim() : '';
     const costoVal = $costo ? $costo.value : '';
-    const costo = costoVal !== '' ? (Number(costoVal) || null) : null;
+    let costo = costoVal !== '' ? (Number(costoVal) || null) : null;
+    let descripcion = descripcionRaw || '';
+    if(!descripcion){
+      descripcion = ({
+        gasolina: 'Tanqueo',
+        mantenimiento: 'Mantenimiento',
+        repuesto: 'Repuesto',
+        sintoma: 'Sintoma'
+      })[currentType] || '';
+    }
 
     if(!currentType) return { error:'Selecciona un tipo de evento.' };
     if(!fecha) return { error:'La fecha es obligatoria.' };
@@ -650,7 +702,16 @@
       const litros = litrosVal !== '' ? (Number(litrosVal) || null) : null;
       const precio_litro = precioVal !== '' ? (Number(precioVal) || null) : null;
       const estacion = $fuelEstacion ? $fuelEstacion.value.trim() : '';
-      base.fuel = { litros, precio_litro, estacion };
+      if(!litros || litros <= 0) return { error:'Para gasolina, agrega al menos los litros.' };
+      if(costo === null && litros && precio_litro) costo = Math.round(litros * precio_litro);
+      descripcion = descripcionRaw || [
+        'Tanqueo',
+        estacion ? `en ${estacion}` : '',
+        litros ? `(${litros} L)` : ''
+      ].filter(Boolean).join(' ');
+      base.descripcion = descripcion;
+      base.costo = costo;
+      base.fuel = { litros, precio_litro, estacion, full_tank: !!fuelFullTank?.checked };
     }
 
     if(currentType === 'mantenimiento'){
@@ -664,21 +725,41 @@
         cadena: !!($chkCadena && $chkCadena.checked),
         luces: !!($chkLuces && $chkLuces.checked),
       };
+      const items = [
+        checklist.aceite ? 'aceite' : '',
+        checklist.filtro_aceite ? 'filtro aceite' : '',
+        checklist.filtro_aire ? 'filtro aire' : '',
+        checklist.cadena ? 'cadena' : '',
+        checklist.frenos ? 'frenos' : '',
+        checklist.luces ? 'luces' : ''
+      ].filter(Boolean);
+      descripcion = descripcionRaw || (
+        items.length
+          ? `Mantenimiento ${tipo_mnt}: ${items.join(', ')}`
+          : `Mantenimiento ${tipo_mnt}${taller ? ` en ${taller}` : ''}`
+      );
+      base.descripcion = descripcion;
       base.maintenance = { tipo: tipo_mnt, taller, checklist };
     }
 
     if(currentType === 'repuesto'){
-      const hasPartUI = !!($repNombre || subRepuesto);
+      const hasPartUI = !!(repNombre || repForm);
       if(hasPartUI){
-        const categoria = $repCategoria ? $repCategoria.value : 'motor';
-        const nombre = $repNombre ? $repNombre.value.trim() : '';
-        const marca = $repMarca ? $repMarca.value.trim() : '';
-        const ref = $repRef ? $repRef.value.trim() : '';
-        const garantia_fecha = $repGarantiaFecha ? ($repGarantiaFecha.value || null) : null;
-        const garantiaKmVal = $repGarantiaKm ? $repGarantiaKm.value : '';
+        const categoria = repCategoria ? repCategoria.value : 'motor';
+        const nombre = repNombre ? repNombre.value.trim() : '';
+        const marca = repMarca ? repMarca.value.trim() : '';
+        const ref = repRef ? repRef.value.trim() : '';
+        const garantia_fecha = repGarantiaFecha ? (repGarantiaFecha.value || null) : null;
+        const garantiaKmVal = repGarantiaKm ? repGarantiaKm.value : '';
         const garantia_km = garantiaKmVal !== '' ? (Number(garantiaKmVal) || null) : null;
 
-        if($repNombre && !nombre) return { error:'En repuesto, escribe el nombre del repuesto.' };
+        if(repNombre && !nombre) return { error:'En repuesto, escribe el nombre del repuesto.' };
+        descripcion = descripcionRaw || [
+          'Repuesto',
+          nombre || categoria,
+          marca ? `marca ${marca}` : ''
+        ].filter(Boolean).join(' · ');
+        base.descripcion = descripcion;
         base.part = { categoria, nombre, marca, ref, garantia_fecha, garantia_km };
       } else {
         base.part = null;
@@ -686,11 +767,13 @@
     }
 
     if(currentType === 'sintoma'){
-      const hasSymUI = !!($sinCategoria || $sinSeveridad || subSintoma);
+      const hasSymUI = !!(sinCategoria || sinSeveridad || symForm);
       if(hasSymUI){
-        const categoria = $sinCategoria ? $sinCategoria.value : 'motor';
-        const severidad = $sinSeveridad ? Number($sinSeveridad.value) : 3;
-        const repite = !!($sinRepite && $sinRepite.checked);
+        const categoria = sinCategoria ? sinCategoria.value : 'motor';
+        const severidad = sinSeveridad ? Number(sinSeveridad.value) : 3;
+        const repite = !!(sinRepite && sinRepite.checked);
+        descripcion = descripcionRaw || `Sintoma ${categoria}${repite ? ' recurrente' : ''} · severidad ${severidad}`;
+        base.descripcion = descripcion;
         base.symptom = { categoria, severidad, repite };
       } else {
         base.symptom = null;
@@ -991,6 +1074,186 @@
     return null;
   }
 
+  function eventDateTs(event){
+    return parseISO(event?.fecha)?.getTime() || 0;
+  }
+
+  function sumNums(list){
+    return (list || []).reduce((acc, n) => acc + (isFinite(Number(n)) ? Number(n) : 0), 0);
+  }
+
+  function avgNums(list){
+    const nums = (list || []).filter(n => isFinite(Number(n))).map(Number);
+    if(!nums.length) return null;
+    return sumNums(nums) / nums.length;
+  }
+
+  function resolveEventCost(event){
+    if(event?.costo !== null && event?.costo !== undefined && event?.costo !== ''){
+      const cost = Number(event.costo);
+      if(isFinite(cost)) return cost;
+    }
+    const liters = Number(event?.fuel?.litros);
+    const pricePerLiter = Number(event?.fuel?.precio_litro);
+    if(liters > 0 && pricePerLiter > 0) return liters * pricePerLiter;
+    return null;
+  }
+
+  function getFuelEvents(events){
+    return (events || [])
+      .filter(e => e.tipo === 'gasolina' && e.fuel && Number(e.fuel.litros) > 0 && isFinite(Number(e.km)))
+      .slice()
+      .sort((a,b)=> (a.fecha||'').localeCompare(b.fecha||'') || (a.km||0)-(b.km||0));
+  }
+
+  function getFuelIntervals(events){
+    const fuels = getFuelEvents(events);
+    const out = [];
+    for(let i=1; i<fuels.length; i += 1){
+      const prev = fuels[i - 1];
+      const curr = fuels[i];
+      const deltaKm = Number(curr.km) - Number(prev.km);
+      const liters = Number(curr.fuel?.litros);
+      const totalCost = resolveEventCost(curr);
+      if(!(deltaKm > 0) || !(liters > 0)) continue;
+      out.push({
+        from: prev,
+        to: curr,
+        delta_km: deltaKm,
+        liters,
+        total_cost: totalCost,
+        km_per_l: deltaKm / liters,
+        cost_per_km: totalCost && totalCost > 0 ? totalCost / deltaKm : null
+      });
+    }
+    return out;
+  }
+
+  function computeFuelInsights(events){
+    const fuels = getFuelEvents(events);
+    const intervals = getFuelIntervals(events);
+    const recentIntervals = intervals.slice(-5);
+    const lastFuel = fuels[fuels.length - 1] || null;
+    const lastInterval = intervals[intervals.length - 1] || null;
+
+    const now = new Date();
+    const last30 = new Date(now.getTime());
+    last30.setDate(last30.getDate() - 30);
+    const last30Ts = last30.getTime();
+
+    const fuels30 = fuels.filter(e => eventDateTs(e) >= last30Ts);
+    const spend30 = sumNums(fuels30.map(resolveEventCost));
+    const liters30 = sumNums(fuels30.map(e => e.fuel?.litros));
+
+    return {
+      fuels,
+      intervals,
+      recentIntervals,
+      lastFuel,
+      lastInterval,
+      avgKmPerL: avgNums(recentIntervals.map(x => x.km_per_l)),
+      avgCostPerKm: avgNums(recentIntervals.map(x => x.cost_per_km)),
+      bestKmPerL: recentIntervals.length ? Math.max(...recentIntervals.map(x => x.km_per_l)) : null,
+      spend30,
+      liters30,
+      loads30: fuels30.length
+    };
+  }
+
+  function computeSpendInsights(events){
+    const now = new Date();
+    const last30 = new Date(now.getTime());
+    last30.setDate(last30.getDate() - 30);
+    const last30Ts = last30.getTime();
+    const recent = (events || []).filter(e => eventDateTs(e) >= last30Ts);
+
+    return {
+      total30: sumNums(recent.map(resolveEventCost)),
+      fuel30: sumNums(recent.filter(e => e.tipo === 'gasolina').map(resolveEventCost)),
+      maintenance30: sumNums(recent.filter(e => e.tipo === 'mantenimiento').map(resolveEventCost))
+    };
+  }
+
+  function renderFuelPanel(events){
+    if(!$fuelPanelTitle || !$fuelPanelBody || !$fuelPanelStats || !$fuelPanelList) return;
+
+    const insights = computeFuelInsights(events);
+
+    if(!insights.fuels.length){
+      $fuelPanelTitle.textContent = 'Gasolina con contexto';
+      $fuelPanelBody.textContent = 'Guarda tu primera carga y aqui empezaremos a medir gasto, ritmo y costo por kilometro.';
+      $fuelPanelStats.innerHTML = `<div class="emptyState">Todavia no hay cargas registradas.</div>`;
+      $fuelPanelList.innerHTML = '';
+      return;
+    }
+
+    const lastFuel = insights.lastFuel;
+    const lastInterval = insights.lastInterval;
+    const lastStation = lastFuel?.fuel?.estacion || 'Sin estacion';
+
+    if(lastInterval){
+      $fuelPanelTitle.textContent = 'Combustible bajo control';
+      $fuelPanelBody.textContent = `Desde la ultima carga recorriste ${fmtKm(lastInterval.delta_km)} km. El promedio reciente va en ${lastInterval.km_per_l.toFixed(1)} km/L y ${lastInterval.cost_per_km ? money(Math.round(lastInterval.cost_per_km)) : 'sin costo/km'} por km.`;
+    } else {
+      $fuelPanelTitle.textContent = 'Primera carga registrada';
+      $fuelPanelBody.textContent = 'Con la siguiente carga ya podremos medir kilometros por litro y costo por kilometro.';
+    }
+
+    $fuelPanelStats.innerHTML = [
+      { label:'Cargas 30 dias', value: String(insights.loads30 || 0) },
+      { label:'Litros 30 dias', value: insights.liters30 ? `${insights.liters30.toFixed(1)} L` : '—' },
+      { label:'Mejor rendimiento', value: insights.bestKmPerL ? `${insights.bestKmPerL.toFixed(1)} km/L` : '—' },
+      { label:'Ultima estacion', value: safeText(lastStation) }
+    ].map(item => `
+      <div class="statPill">
+        <span class="statPill__label">${item.label}</span>
+        <span class="statPill__value">${item.value}</span>
+      </div>
+    `).join('');
+
+    const recentRows = insights.recentIntervals.slice(-3).reverse();
+    if(!recentRows.length){
+      $fuelPanelList.innerHTML = `<li class="emptyState">Falta una carga mas para calcular distancia recorrida y rendimiento.</li>`;
+      return;
+    }
+
+    $fuelPanelList.innerHTML = recentRows.map(row => `
+      <li>
+        <div class="activityList__top">
+          <p class="activityList__title">${safeText(row.to.fecha || '')}</p>
+          <strong>${row.km_per_l.toFixed(1)} km/L</strong>
+        </div>
+        <div class="activityList__meta">${fmtKm(row.delta_km)} km recorridos · ${row.liters.toFixed(2)} L</div>
+        <div class="activityList__trail">${row.total_cost ? `${money(Math.round(row.total_cost))} · ` : ''}${row.cost_per_km ? `${money(Math.round(row.cost_per_km))}/km` : 'sin costo por km'}</div>
+      </li>
+    `).join('');
+  }
+
+  function renderRecentActivity(events){
+    if(!$recentActivityList) return;
+
+    const recent = (events || [])
+      .slice()
+      .sort((a,b)=> (b.fecha||'').localeCompare(a.fecha||'') || (b.km||0) - (a.km||0))
+      .slice(0, 4);
+
+    if(!recent.length){
+      $recentActivityList.innerHTML = `<li class="emptyState">Todavia no hay movimientos registrados para esta moto.</li>`;
+      return;
+    }
+
+    $recentActivityList.innerHTML = recent.map(event => `
+      <li>
+        <div class="activityList__top">
+          <p class="activityList__title">${safeText(humanType(event.tipo))}</p>
+          <strong>${safeText(event.fecha || '—')}</strong>
+        </div>
+        <div class="activityList__meta">${fmtKm(event.km)} km${resolveEventCost(event) ? ` · ${money(Math.round(resolveEventCost(event)))}` : ''}</div>
+        <div class="activityList__trail">${safeText((event.descripcion || '').slice(0, 110) || 'Sin descripcion')}</div>
+      </li>
+    `).join('');
+  }
+
   function renderAlerts(store){
     if(!$alertsList) return;
 
@@ -1061,6 +1324,21 @@ const diff = Number(gk) - Number(currentKm);
   function renderDashboard(store){
     const moto = getMoto(store);
     const events = moto.events || [];
+    const fuelInsights = computeFuelInsights(events);
+    const spendInsights = computeSpendInsights(events);
+
+    if($dashboardTitle){
+      $dashboardTitle.textContent = moto?.meta?.name || 'MotoLog';
+    }
+
+    if($dashboardSubtitle){
+      if(events.length){
+        const lastDashEvent = events[events.length - 1];
+        $dashboardSubtitle.textContent = `${events.length} registros cargados. Ultimo movimiento: ${humanType(lastDashEvent.tipo)} el ${lastDashEvent.fecha} en ${fmtKm(lastDashEvent.km)} km.`;
+      } else {
+        $dashboardSubtitle.textContent = 'Aun no hay historial. Empieza por gasolina, mantenimiento o un sintoma y el panel te ira mostrando patrones.';
+      }
+    }
 
     const currentKm = getCurrentKm(events);
     if($kmActual) $kmActual.textContent = currentKm ? fmtKm(currentKm) : '—';
@@ -1086,6 +1364,24 @@ const diff = Number(gk) - Number(currentKm);
       $kpiFuelPerf.textContent = perf ? perf.toFixed(1) : '—';
     }
 
+    if($kpiCostPerKm){
+      $kpiCostPerKm.textContent = fuelInsights.avgCostPerKm ? money(Math.round(fuelInsights.avgCostPerKm)) : 'â€”';
+      if(!fuelInsights.avgCostPerKm) $kpiCostPerKm.textContent = '--';
+    }
+
+    if($kpiSpendMonth){
+      $kpiSpendMonth.textContent = spendInsights.total30 ? money(Math.round(spendInsights.total30)) : 'â€”';
+      if(!spendInsights.total30) $kpiSpendMonth.textContent = '--';
+    }
+
+    if($kpiSpendMonthHint){
+      $kpiSpendMonthHint.textContent = spendInsights.fuel30
+        ? `gasolina ${money(Math.round(spendInsights.fuel30))}`
+        : 'sin gastos recientes';
+    }
+
+    renderFuelPanel(events);
+    renderRecentActivity(events);
     renderAlerts(store);
   }
 
@@ -1244,6 +1540,10 @@ const diff = Number(gk) - Number(currentKm);
     loadStore, saveStore, ensureStoreShape, defaultStore,
     getMotoKey, getMoto,
     normalizeMotoKey,
+    money, fmtKm, humanType,
+    computeFuelInsights, computeSpendInsights,
+    getCurrentType: () => currentType,
+    storageKey: STORAGE_KEY,
 
     // core
     todayISO, toast, setStatus, debounce,

@@ -134,6 +134,289 @@
     return Math.round((ub - ua) / ms);
   }
 
+  function ensureEnhancedFields(){
+    const gasForm = qs('#subformGasolina');
+    const actions = qs('.form-actions', formInner || document);
+
+    if(gasForm && !qs('#fuelFullTank', gasForm)){
+      gasForm.insertAdjacentHTML('beforeend', `
+        <label class="check check--inline">
+          <input id="fuelFullTank" type="checkbox" />
+          Tanque lleno
+        </label>
+        <div class="inlineNote">
+          Si dejas el costo vacio pero pones litros y precio/L, MotoLog lo calcula solo.
+        </div>
+        <div class="fuelSnapshot" id="fuelSnapshot">
+          <div class="fuelSnapshot__title" id="fuelSnapshotTitle">Sin contexto todavia</div>
+          <p class="fuelSnapshot__body" id="fuelSnapshotBody">Cuando pongas kilometraje y litros, aqui veras distancia desde la ultima carga, rendimiento estimado y costo por km.</p>
+          <div class="fuelSnapshot__meta" id="fuelSnapshotMeta"></div>
+        </div>
+      `);
+    }
+
+    if(actions && !qs('#subformRepuesto')){
+      actions.insertAdjacentHTML('beforebegin', `
+        <div class="subform" id="subformRepuesto" hidden>
+          <h3 class="subTitle">Detalle repuesto</h3>
+          <div class="formGrid">
+            <label for="repCategoria">Categoria</label>
+            <select id="repCategoria">
+              <option value="motor">Motor</option>
+              <option value="frenos">Frenos</option>
+              <option value="transmision">Transmision</option>
+              <option value="suspension">Suspension</option>
+              <option value="electrico">Electrico</option>
+              <option value="consumible">Consumible</option>
+            </select>
+
+            <label for="repNombre">Nombre</label>
+            <input id="repNombre" type="text" placeholder="Ej: Pastillas delanteras" />
+
+            <label for="repMarca">Marca</label>
+            <input id="repMarca" type="text" placeholder="Ej: Yamaha / Geniun / ProX" />
+
+            <label for="repRef">Referencia</label>
+            <input id="repRef" type="text" placeholder="Ej: FA185" />
+
+            <label for="repGarantiaFecha">Garantia hasta</label>
+            <input id="repGarantiaFecha" type="date" />
+
+            <label for="repGarantiaKm">Garantia km</label>
+            <input id="repGarantiaKm" type="number" inputmode="numeric" min="0" placeholder="Ej: 28000" />
+          </div>
+        </div>
+      `);
+    }
+
+    if(actions && !qs('#subformSintoma')){
+      actions.insertAdjacentHTML('beforebegin', `
+        <div class="subform" id="subformSintoma" hidden>
+          <h3 class="subTitle">Detalle sintoma</h3>
+          <div class="formGrid">
+            <label for="sinCategoria">Zona</label>
+            <select id="sinCategoria">
+              <option value="motor">Motor</option>
+              <option value="frenos">Frenos</option>
+              <option value="electrico">Electrico</option>
+              <option value="suspension">Suspension</option>
+              <option value="llantas">Llantas</option>
+              <option value="ruido">Ruido</option>
+            </select>
+
+            <label for="sinSeveridad">Severidad</label>
+            <select id="sinSeveridad">
+              <option value="1">1 - leve</option>
+              <option value="2">2 - baja</option>
+              <option value="3" selected>3 - media</option>
+              <option value="4">4 - alta</option>
+              <option value="5">5 - urgente</option>
+            </select>
+          </div>
+
+          <label class="check check--inline">
+            <input id="sinRepite" type="checkbox" />
+            Se repite
+          </label>
+        </div>
+      `);
+    }
+  }
+
+  function getCoachRefs(){
+    return {
+      eyebrow: qs('#formCoachEyebrow'),
+      title: qs('#formCoachTitle'),
+      body: qs('#formCoachBody'),
+      meta: qs('#formCoachMeta'),
+      fuelTitle: qs('#fuelSnapshotTitle'),
+      fuelBody: qs('#fuelSnapshotBody'),
+      fuelMeta: qs('#fuelSnapshotMeta')
+    };
+  }
+
+  function renderMetaList(container, items){
+    if(!container) return;
+    const clean = (items || []).filter(Boolean);
+    container.innerHTML = clean
+      .map(item => `<span class="formCoach__metaItem">${safeTextLocal(item)}</span>`)
+      .join('');
+  }
+
+  function setCoachState({ eyebrow, title, body, meta=[] }){
+    const refs = getCoachRefs();
+    if(refs.eyebrow) refs.eyebrow.textContent = eyebrow || 'Registro';
+    if(refs.title) refs.title.textContent = title || 'Todo listo';
+    if(refs.body) refs.body.textContent = body || '';
+    renderMetaList(refs.meta, meta);
+  }
+
+  function setFuelSnapshotState({ title, body, meta=[] }){
+    const refs = getCoachRefs();
+    if(refs.fuelTitle) refs.fuelTitle.textContent = title || 'Sin contexto todavia';
+    if(refs.fuelBody) refs.fuelBody.textContent = body || '';
+    renderMetaList(refs.fuelMeta, meta);
+  }
+
+  function refreshRegistrarInsights(){
+    const type = ML.getCurrentType?.();
+    const store = loadStore();
+    const moto = getMoto(store);
+    const events = moto?.events || [];
+    const currentKm = getCurrentKm(events);
+    const fuelInsights = ML.computeFuelInsights ? ML.computeFuelInsights(events) : { fuels: [], avgKmPerL:null, avgCostPerKm:null, spend30:null };
+    const spendInsights = ML.computeSpendInsights ? ML.computeSpendInsights(events) : { total30:null };
+
+    const kmInput = Number(qs('#km')?.value || NaN);
+    const costInput = Number(qs('#costo')?.value || NaN);
+    const liters = Number(qs('#fuelLitros')?.value || NaN);
+    const pricePerLiter = Number(qs('#fuelPrecioLitro')?.value || NaN);
+    const station = (qs('#fuelEstacion')?.value || '').trim();
+    const fuelTotal = Number.isFinite(costInput) && costInput > 0
+      ? costInput
+      : (Number.isFinite(liters) && liters > 0 && Number.isFinite(pricePerLiter) && pricePerLiter > 0
+        ? Math.round(liters * pricePerLiter)
+        : null);
+    const previousFuel = fuelInsights.fuels?.[fuelInsights.fuels.length - 1] || null;
+
+    if(!type){
+      setCoachState({
+        eyebrow: 'Empieza por elegir un tipo',
+        title: 'Te voy mostrando contexto util mientras llenas el registro.',
+        body: 'La idea no es solo guardar datos, sino entender gastos, rendimiento y proximos cuidados.',
+        meta: currentKm ? [`Km actual: ${ML.fmtKm(currentKm)} km`] : []
+      });
+      setFuelSnapshotState({
+        title: 'Sin contexto todavia',
+        body: 'Cuando pongas kilometraje y litros, aqui veras distancia desde la ultima carga, rendimiento estimado y costo por km.'
+      });
+      return;
+    }
+
+    if(type === 'gasolina'){
+      const deltaKm = previousFuel && Number.isFinite(kmInput) ? (kmInput - Number(previousFuel.km || 0)) : null;
+      const estimatedPerf = deltaKm && deltaKm > 0 && liters > 0 ? deltaKm / liters : null;
+      const estimatedCostKm = deltaKm && deltaKm > 0 && fuelTotal ? fuelTotal / deltaKm : null;
+
+      setCoachState({
+        eyebrow: 'Gasolina con seguimiento',
+        title: estimatedPerf
+          ? 'Esta carga ya te dice cuanto estas rindiendo.'
+          : 'Cada tanqueada puede convertirse en una metrica util.',
+        body: estimatedPerf
+          ? `Si guardas asi, quedaran ${ML.fmtKm(deltaKm)} km desde la carga anterior, cerca de ${estimatedPerf.toFixed(1)} km/L${estimatedCostKm ? ` y ${ML.money(Math.round(estimatedCostKm))}/km` : ''}.`
+          : (previousFuel
+            ? 'Te falta el kilometraje de esta carga o los litros para calcular distancia, consumo y costo por km.'
+            : 'Esta seria tu primera carga con seguimiento. Desde la siguiente ya empezamos a medir rendimiento.'),
+        meta: [
+          previousFuel ? `Ultima carga: ${ML.fmtKm(previousFuel.km)} km` : 'Sin carga previa',
+          fuelInsights.avgKmPerL ? `Promedio reciente: ${fuelInsights.avgKmPerL.toFixed(1)} km/L` : '',
+          fuelInsights.spend30 ? `Gasolina 30d: ${ML.money(Math.round(fuelInsights.spend30))}` : ''
+        ]
+      });
+
+      setFuelSnapshotState({
+        title: previousFuel ? `Ultima carga: ${ML.fmtKm(previousFuel.km)} km` : 'Primera carga registrada',
+        body: estimatedPerf
+          ? `La distancia contra la carga anterior seria de ${ML.fmtKm(deltaKm)} km.`
+          : (previousFuel
+            ? 'Con kilometraje + litros te muestro rendimiento estimado y costo por km antes de guardar.'
+            : 'Desde la siguiente carga podremos medir distancia y eficiencia.'),
+        meta: [
+          station ? `Estacion: ${station}` : '',
+          fuelTotal ? `Total estimado: ${ML.money(Math.round(fuelTotal))}` : '',
+          estimatedPerf ? `Estimado: ${estimatedPerf.toFixed(1)} km/L` : '',
+          estimatedCostKm ? `Costo/km: ${ML.money(Math.round(estimatedCostKm))}` : ''
+        ]
+      });
+      return;
+    }
+
+    if(type === 'mantenimiento'){
+      const checks = [
+        qs('#chkAceite')?.checked ? 'aceite' : '',
+        qs('#chkFiltroAceite')?.checked ? 'filtro aceite' : '',
+        qs('#chkFiltroAire')?.checked ? 'filtro aire' : '',
+        qs('#chkCadena')?.checked ? 'cadena' : '',
+        qs('#chkFrenos')?.checked ? 'frenos' : '',
+        qs('#chkLuces')?.checked ? 'luces' : ''
+      ].filter(Boolean);
+      const lastMaintenance = events.filter(e => e.tipo === 'mantenimiento').slice(-1)[0] || null;
+
+      setCoachState({
+        eyebrow: 'Mantenimiento con memoria',
+        title: checks.length ? `Se va a guardar: ${checks.join(', ')}.` : 'Marca lo que si revisaste o cambiaste.',
+        body: lastMaintenance
+          ? `Ultimo mantenimiento: ${lastMaintenance.fecha} en ${ML.fmtKm(lastMaintenance.km)} km. Esto ayuda a que alertas y recordatorios dejen de ser genericos.`
+          : 'Tu primer mantenimiento registrado va a empezar a alimentar recordatorios automaticos y contexto historico.',
+        meta: [
+          currentKm ? `Km actual: ${ML.fmtKm(currentKm)} km` : '',
+          spendInsights.total30 ? `Gasto 30d: ${ML.money(Math.round(spendInsights.total30))}` : ''
+        ]
+      });
+      return;
+    }
+
+    if(type === 'repuesto'){
+      setCoachState({
+        eyebrow: 'Repuesto con garantia',
+        title: 'Si agregas fecha o km de garantia, entra directo a alertas.',
+        body: 'Un repuesto sin marca, referencia o garantia termina siendo solo una factura perdida. Aqui puedes dejarlo util.',
+        meta: [
+          qs('#repCategoria')?.value ? `Categoria: ${qs('#repCategoria')?.value}` : '',
+          currentKm ? `Km actual: ${ML.fmtKm(currentKm)} km` : ''
+        ]
+      });
+      return;
+    }
+
+    if(type === 'sintoma'){
+      const severity = Number(qs('#sinSeveridad')?.value || 3);
+      const repeats = !!qs('#sinRepite')?.checked;
+      setCoachState({
+        eyebrow: 'Sintoma con prioridad',
+        title: severity >= 4 || repeats ? 'Esto ya merece seguimiento cercano.' : 'Deja una nota clara para detectar si va empeorando.',
+        body: repeats
+          ? 'Como marcaste que se repite, te va a quedar mas visible en historial y sera mas facil relacionarlo con mantenimientos o repuestos.'
+          : 'Registrar sintomas temprano sirve para encontrar patrones antes de que el dano sea caro.',
+        meta: [
+          `Severidad: ${severity}/5`,
+          repeats ? 'Marcado como repetitivo' : '',
+          currentKm ? `Km actual: ${ML.fmtKm(currentKm)} km` : ''
+        ]
+      });
+    }
+  }
+
+  function initSmartForm(){
+    ensureEnhancedFields();
+
+    const watchedSelectors = [
+      '#km', '#costo', '#descripcion',
+      '#fuelLitros', '#fuelPrecioLitro', '#fuelEstacion', '#fuelFullTank',
+      '#mntTipo', '#mntTaller',
+      '#chkAceite', '#chkFiltroAceite', '#chkFiltroAire', '#chkCadena', '#chkFrenos', '#chkLuces',
+      '#repCategoria', '#repNombre', '#repMarca', '#repRef', '#repGarantiaFecha', '#repGarantiaKm',
+      '#sinCategoria', '#sinSeveridad', '#sinRepite'
+    ];
+
+    watchedSelectors.forEach(selector => {
+      const el = qs(selector);
+      if(!el) return;
+      on(el, 'input', refreshRegistrarInsights);
+      on(el, 'change', refreshRegistrarInsights);
+    });
+
+    window.addEventListener('motolog:form-type', refreshRegistrarInsights);
+    window.addEventListener('motolog:form-cleared', refreshRegistrarInsights);
+    window.addEventListener('motolog:store-replaced', () => {
+      const freshStore = loadStore();
+      hydrateMotoSelect(freshStore, freshStore.selected_moto);
+      fullRender();
+      refreshRegistrarInsights();
+    });
+  }
+
   /* =========================
      Export / Import
   ========================= */
@@ -640,6 +923,7 @@
     initReminders();
     initHistoryFilters();
     initMotoSelect();
+    initSmartForm();
     initMotoModal();
     initDelMotoModal();
     initExportImport();
@@ -648,6 +932,7 @@
 
     setStatus('Listo', 'ok');
     fullRender();
+    refreshRegistrarInsights();
 
     try{
       const $fecha = qs('#fecha');

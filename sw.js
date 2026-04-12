@@ -6,13 +6,14 @@
       * Assets (css/js/png/svg/json): cache-first + actualización en background
 ============================================================================= */
 
-const VERSION = 'motolog-pwa-v1';
+const VERSION = 'motolog-pwa-v2';
 const APP_SHELL = [
   './',
   './index.html',
   './styles.css',
   './app.core.js',
   './app.ui.js',
+  './firebase.sync.js',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png'

@@ -50,7 +50,7 @@
     <div class="topbar__left">
       <h1 class="brand">
         <span class="brand__name">MotoLog</span>
-        <span class="pill" id="appMode">Local</span>
+        <span class="pill" id="appMode" data-mode="local">Local cache</span>
       </h1>
     </div>
 
@@ -60,6 +60,8 @@
         <option value="apache200">Apache 200</option>
         <option value="apache180">Apache 180</option>
       </select>
+
+      <button class="iconBtn authBtn" id="authButton" type="button" title="Entrar con Google" aria-label="Entrar con Google">Entrar</button>
 
       <button class="iconBtn" id="btnAddMoto" type="button" title="Agregar moto" aria-label="Agregar moto">＋</button>
 
@@ -168,6 +170,25 @@
         </div>
       </section>
 
+      <section class="summaryPanel" aria-label="Resumen general">
+        <div class="summaryPanel__main">
+          <p class="summaryEyebrow">Seguimiento real para tu moto</p>
+          <h2 class="summaryTitle" id="dashboardTitle">Todo bajo control</h2>
+          <p class="summaryBody" id="dashboardSubtitle">
+            Guarda, entiende lo que pasa y actua antes de que un pendiente se convierta en gasto grande.
+          </p>
+        </div>
+
+        <aside class="syncCard" aria-label="Estado de sincronizacion">
+          <div class="syncCard__top">
+            <span class="chip" id="syncBadge">Modo local</span>
+            <button class="ghost" id="syncRefresh" type="button">Traer cambios</button>
+          </div>
+          <div class="syncCard__user" id="syncUser">Sin sesion</div>
+          <p class="syncCard__body" id="syncMessage">Tus cambios quedan guardados en este dispositivo y se pueden sincronizar con Firebase al entrar.</p>
+        </aside>
+      </section>
+
       <!-- KPIs -->
       <section class="dashboard" aria-label="Indicadores">
         <article class="kpi card">
@@ -198,6 +219,46 @@
             <div class="kpi__value" id="kpiFuelPerf">—</div>
             <span class="kpiHint">km/L</span>
           </div>
+        </article>
+        <article class="kpi card">
+          <span class="kpi__label">Costo por km</span>
+          <div class="kpiRow">
+            <div class="kpi__value kpi__value--compact" id="kpiCostPerKm">—</div>
+          </div>
+          <span class="kpiHint">gasolina reciente</span>
+        </article>
+
+        <article class="kpi card">
+          <span class="kpi__label">Gasto 30 dias</span>
+          <div class="kpiRow">
+            <div class="kpi__value kpi__value--compact" id="kpiSpendMonth">—</div>
+          </div>
+          <span class="kpiHint" id="kpiSpendMonthHint">todos los registros con costo</span>
+        </article>
+      </section>
+
+      <section class="insightGrid" aria-label="Analisis rapido">
+        <article class="card featureCard" aria-label="Combustible">
+          <div class="cardHead">
+            <div>
+              <h2 class="cardTitle" id="fuelPanelTitle">Gasolina con contexto</h2>
+              <p class="cardSub" id="fuelPanelBody">Registra una carga y desde la siguiente empieza a salir el rendimiento.</p>
+            </div>
+          </div>
+
+          <div class="statStrip" id="fuelPanelStats"></div>
+          <ul class="activityList" id="fuelPanelList"></ul>
+        </article>
+
+        <article class="card featureCard" aria-label="Actividad reciente">
+          <div class="cardHead">
+            <div>
+              <h2 class="cardTitle">Actividad reciente</h2>
+              <p class="cardSub">Lo ultimo que se movio en esta moto.</p>
+            </div>
+          </div>
+
+          <ul class="activityList" id="recentActivityList"></ul>
         </article>
       </section>
 
@@ -236,6 +297,13 @@
           <button type="button" data-type="sintoma">Síntoma</button>
         </div>
 
+        <div class="formCoach" id="formCoach" aria-live="polite">
+          <div class="formCoach__eyebrow" id="formCoachEyebrow">Empieza por elegir un tipo</div>
+          <h3 class="formCoach__title" id="formCoachTitle">Te voy mostrando contexto util mientras llenas el registro.</h3>
+          <p class="formCoach__body" id="formCoachBody">La idea no es solo guardar datos, sino entender gastos, rendimiento y proximos cuidados.</p>
+          <div class="formCoach__meta" id="formCoachMeta"></div>
+        </div>
+
         <form id="eventForm" autocomplete="off" novalidate>
           <div id="eventFormInner">
             <div class="formGrid">
@@ -254,6 +322,18 @@
 
             <!-- Subform: mantenimiento -->
             <div class="subform" id="subformMantenimiento" hidden>
+              <div class="formGrid">
+                <label for="mntTipo">Tipo</label>
+                <select id="mntTipo">
+                  <option value="preventivo">Preventivo</option>
+                  <option value="correctivo">Correctivo</option>
+                  <option value="revision">Revision</option>
+                </select>
+
+                <label for="mntTaller">Taller / persona</label>
+                <input id="mntTaller" type="text" placeholder="Ej: mecanico de confianza" />
+              </div>
+
               <h3 class="subTitle">Checklist</h3>
               <div class="checks">
                 <label class="check"><input id="chkAceite" type="checkbox" /> Aceite</label>
@@ -600,8 +680,12 @@
   <!-- =========================
        JS (core primero, ui después)
   ========================== -->
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <script defer src="./app.core.js"></script>
   <script defer src="./app.ui.js"></script>
+  <script defer src="./firebase.sync.js"></script>
 
   <!-- ✅ Service Worker: con switch anti-cache para depurar -->
   <script>
