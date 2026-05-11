@@ -50,6 +50,21 @@
   // Mantenimiento (opcionales)
   const $mntTipo   = qs('#mntTipo');    // (puede no existir)
   const $mntTaller = qs('#mntTaller');  // (puede no existir)
+  const $mntModeQuick = qs('#mntModeQuick');
+  const $mntModeOrder = qs('#mntModeOrder');
+  const $serviceOrderFields = qs('#serviceOrderFields');
+  const $serviceOrderItems = qs('#serviceOrderItems');
+  const $btnAddOrderItem = qs('#btnAddOrderItem');
+  const $serviceOrderTotal = qs('#serviceOrderTotal');
+  const $mntOrderNumber = qs('#mntOrderNumber');
+  const $mntTechnician = qs('#mntTechnician');
+  const $mntWarrantyDays = qs('#mntWarrantyDays');
+  const $mntWarrantyUntil = qs('#mntWarrantyUntil');
+  const $mntSupportName = qs('#mntSupportName');
+  const $mntSupportUrl = qs('#mntSupportUrl');
+  const $mntCustomerNotes = qs('#mntCustomerNotes');
+  const $mntTechnicianNotes = qs('#mntTechnicianNotes');
+  const $mntPersonalNotes = qs('#mntPersonalNotes');
 
   const $chkAceite       = qs('#chkAceite');
   const $chkFiltroAire   = qs('#chkFiltroAire');
@@ -136,6 +151,11 @@
   const historyBody = qs('#historyBody');
   const $filterTipo = qs('#filterTipo');
   const $searchTxt  = qs('#searchText'); // index nuevo
+  const $orderDetailOverlay = qs('#orderDetailOverlay');
+  const $orderDetailModal = qs('#orderDetailModal');
+  const $orderDetailClose = qs('#orderDetailClose');
+  const $orderDetailBody = qs('#orderDetailBody');
+  const $orderDetailSub = qs('#orderDetailSub');
 
   /* =========================
      Toast + StatusBar
@@ -553,6 +573,91 @@
     return isFinite(Number(n)) ? Number(n).toLocaleString('es-CO') : '—';
   }
 
+  function isServiceOrderMode(){
+    return !!($mntModeOrder && $mntModeOrder.checked);
+  }
+
+  function makeOrderItemRow(){
+    const row = document.createElement('div');
+    row.className = 'orderItem';
+    row.innerHTML = `
+      <div class="orderItem__grid">
+        <label>Categoria<select data-order-field="categoria"><option value="servicio">Servicio</option><option value="repuesto">Repuesto</option><option value="insumo">Insumo</option><option value="mano_obra">Mano de obra</option><option value="documento">Documento</option><option value="otro">Otro</option></select></label>
+        <label>Sistema<select data-order-field="sistema"><option value="general">General</option><option value="motor">Motor</option><option value="frenos">Frenos</option><option value="transmision">Transmision</option><option value="suspension">Suspension</option><option value="electrico">Electrico</option><option value="llantas">Llantas</option><option value="direccion">Direccion</option><option value="documentos">Documentos</option><option value="otro">Otro</option></select></label>
+        <label>Codigo / referencia<input data-order-field="referencia" type="text" /></label>
+        <label>Nombre / descripcion<input data-order-field="nombre" type="text" /></label>
+        <label>Cantidad<input data-order-field="cantidad" type="number" min="0" step="0.01" value="1" /></label>
+        <label>Valor unitario<input data-order-field="valorUnitario" type="number" min="0" step="1" value="0" /></label>
+        <label>Total<input data-order-field="total" type="text" readonly value="$0" /></label>
+        <label>Marca<input data-order-field="marca" type="text" /></label>
+        <label>Garantia hasta<input data-order-field="garantiaHasta" type="date" /></label>
+        <label>Garantia km<input data-order-field="garantiaKm" type="number" min="0" step="1" /></label>
+        <label class="check orderItem__check"><input data-order-field="actualizaRecordatorio" type="checkbox" />Actualiza recordatorio</label>
+      </div>
+      <button class="ghost orderItem__remove" type="button" data-order-remove>Eliminar item</button>
+    `;
+    return row;
+  }
+
+  function updateServiceOrderTotal(){
+    if(!$serviceOrderItems) return 0;
+    let total = 0;
+    qsa('.orderItem', $serviceOrderItems).forEach(row => {
+      const qty = Number(qs('[data-order-field="cantidad"]', row)?.value || 0) || 0;
+      const unit = Number(qs('[data-order-field="valorUnitario"]', row)?.value || 0) || 0;
+      const lineTotal = Math.round(qty * unit);
+      const totalInput = qs('[data-order-field="total"]', row);
+      if(totalInput) totalInput.value = money(lineTotal) || '$0';
+      total += lineTotal;
+    });
+    if($serviceOrderTotal) $serviceOrderTotal.textContent = `Total: ${money(total) || '$0'}`;
+    if(isServiceOrderMode() && $costo && !$costo.value) $costo.placeholder = total ? `Calculado: ${money(total)}` : 'Calculado por items';
+    return total;
+  }
+
+  function addServiceOrderItem(){
+    if(!$serviceOrderItems) return;
+    $serviceOrderItems.appendChild(makeOrderItemRow());
+    updateServiceOrderTotal();
+  }
+
+  function toggleMaintenanceMode(){
+    const serviceMode = isServiceOrderMode();
+    if($serviceOrderFields) $serviceOrderFields.hidden = !serviceMode;
+    if(serviceMode && $serviceOrderItems && !qsa('.orderItem', $serviceOrderItems).length) addServiceOrderItem();
+    updateServiceOrderTotal();
+  }
+
+  function resetServiceOrderForm(){
+    if($mntModeQuick) $mntModeQuick.checked = true;
+    if($mntModeOrder) $mntModeOrder.checked = false;
+    [$mntOrderNumber,$mntTechnician,$mntWarrantyDays,$mntWarrantyUntil,$mntSupportName,$mntSupportUrl,$mntCustomerNotes,$mntTechnicianNotes,$mntPersonalNotes].forEach(el => { if(el) el.value = ''; });
+    if($serviceOrderItems) $serviceOrderItems.innerHTML = '';
+    toggleMaintenanceMode();
+  }
+
+  function readServiceOrderItems(){
+    if(!$serviceOrderItems) return [];
+    return qsa('.orderItem', $serviceOrderItems).map(row => {
+      const val = (name) => qs(`[data-order-field="${name}"]`, row)?.value || '';
+      const cantidad = Number(val('cantidad')) || 0;
+      const valorUnitario = Number(val('valorUnitario')) || 0;
+      return {
+        categoria: val('categoria') || 'servicio',
+        sistema: val('sistema') || 'general',
+        referencia: val('referencia').trim(),
+        nombre: val('nombre').trim(),
+        cantidad,
+        valorUnitario,
+        total: Math.round(cantidad * valorUnitario),
+        marca: val('marca').trim(),
+        garantiaHasta: val('garantiaHasta') || null,
+        garantiaKm: val('garantiaKm') ? (Number(val('garantiaKm')) || null) : null,
+        actualizaRecordatorio: !!qs('[data-order-field="actualizaRecordatorio"]', row)?.checked
+      };
+    }).filter(item => item.nombre || item.referencia || item.total > 0);
+  }
+
   /* =========================
      Tabs
   ========================= */
@@ -632,6 +737,7 @@
     if($mntTipo) $mntTipo.value = 'preventivo';
     if($mntTaller) $mntTaller.value = '';
     [$chkAceite,$chkFiltroAire,$chkFiltroAceite,$chkFrenos,$chkCadena,$chkLuces].forEach(x=>{ if(x) x.checked=false; });
+    resetServiceOrderForm();
 
     if(repCategoria) repCategoria.value = 'motor';
     if(repNombre) repNombre.value = '';
@@ -717,6 +823,7 @@
     if(currentType === 'mantenimiento'){
       const tipo_mnt = $mntTipo ? $mntTipo.value : 'preventivo';
       const taller = $mntTaller ? $mntTaller.value.trim() : '';
+      const mode = isServiceOrderMode() ? 'service_order' : 'quick';
       const checklist = {
         aceite: !!($chkAceite && $chkAceite.checked),
         filtro_aire: !!($chkFiltroAire && $chkFiltroAire.checked),
@@ -739,7 +846,35 @@
           : `Mantenimiento ${tipo_mnt}${taller ? ` en ${taller}` : ''}`
       );
       base.descripcion = descripcion;
-      base.maintenance = { tipo: tipo_mnt, taller, checklist };
+      base.maintenance = { mode, tipo: tipo_mnt, taller, checklist };
+
+      if(mode === 'service_order'){
+        const orderItems = readServiceOrderItems();
+        const orderTotal = orderItems.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
+        if(!orderItems.length) return { error:'Agrega al menos un item a la orden de servicio.' };
+        if(costoVal === '') base.costo = orderTotal || null;
+        else base.costo = costo;
+        base.maintenance.tecnico = $mntTechnician ? $mntTechnician.value.trim() : '';
+        base.maintenance.orderNumber = $mntOrderNumber ? $mntOrderNumber.value.trim() : '';
+        base.maintenance.serviceOrder = {
+          items: orderItems,
+          total: orderTotal,
+          customerNotes: $mntCustomerNotes ? $mntCustomerNotes.value.trim() : '',
+          technicianNotes: $mntTechnicianNotes ? $mntTechnicianNotes.value.trim() : '',
+          personalNotes: $mntPersonalNotes ? $mntPersonalNotes.value.trim() : '',
+          warrantyDays: $mntWarrantyDays && $mntWarrantyDays.value ? (Number($mntWarrantyDays.value) || null) : null,
+          warrantyUntil: $mntWarrantyUntil ? ($mntWarrantyUntil.value || null) : null,
+          supportName: $mntSupportName ? $mntSupportName.value.trim() : '',
+          supportUrl: $mntSupportUrl ? $mntSupportUrl.value.trim() : ''
+        };
+        descripcion = descripcionRaw || [
+          'Orden de servicio',
+          base.maintenance.orderNumber ? `#${base.maintenance.orderNumber}` : '',
+          taller ? `en ${taller}` : '',
+          `${orderItems.length} items`
+        ].filter(Boolean).join(' ');
+        base.descripcion = descripcion;
+      }
     }
 
     if(currentType === 'repuesto'){
@@ -792,6 +927,18 @@
     r.last_date = fecha || r.last_date;
   }
 
+  function updateKnownReminderFromText(store, motoKey, text, km, fecha){
+    const s = (text || '').toString().toLowerCase();
+    if(!s) return;
+    if(/aceite/.test(s)) setReminderLast(store, motoKey, 'Cambio de aceite', km, fecha);
+    if(/filtro\s*aire/.test(s)) setReminderLast(store, motoKey, 'Filtro de aire (revisión)', km, fecha);
+    if(/cadena/.test(s)) setReminderLast(store, motoKey, 'Lubricar/ajustar cadena', km, fecha);
+    if(/freno|pastill|zapat|disco/.test(s)) setReminderLast(store, motoKey, 'Revisión frenos', km, fecha);
+    if(/buj[ií]a/.test(s)) setReminderLast(store, motoKey, 'Bujía', km, fecha);
+    if(/llanta|neumatic/.test(s)) setReminderLast(store, motoKey, 'Llantas', km, fecha);
+    if(/rodamiento/.test(s)) setReminderLast(store, motoKey, 'Rodamientos', km, fecha);
+  }
+
   function pushEvent(event){
     const store = loadStore();
     const motoKey = getMotoKey(store);
@@ -811,6 +958,14 @@
       if(ck.frenos) setReminderLast(store, motoKey, 'Revisión frenos', event.km, event.fecha);
       if(ck.filtro_aire) setReminderLast(store, motoKey, 'Filtro de aire (revisión)', event.km, event.fecha);
       if(ck.filtro_aceite) setReminderLast(store, motoKey, 'Cambio de aceite', event.km, event.fecha);
+    }
+
+    if(event.tipo === 'mantenimiento' && event.maintenance?.checklist){
+      const ck = event.maintenance.checklist;
+      updateKnownReminderFromText(store, motoKey, Object.keys(ck).filter(k => ck[k]).join(' '), event.km, event.fecha);
+      (event.maintenance.serviceOrder?.items || []).forEach(item => {
+        if(item.actualizaRecordatorio) updateKnownReminderFromText(store, motoKey, [item.nombre, item.referencia, item.sistema, item.categoria].join(' '), event.km, event.fecha);
+      });
     }
 
     if(event.tipo === 'repuesto' && event.part && /pastill|zapat|disco|freno/i.test(event.part.nombre || '')){
@@ -1174,6 +1329,43 @@
     };
   }
 
+  function computeServiceOrderStats(events){
+    const now = new Date();
+    const monthKey = now.toISOString().slice(0,7);
+    const last90 = new Date(now.getTime());
+    last90.setDate(last90.getDate() - 90);
+    const byType = {};
+    const bySystem = {};
+    const interventions = {};
+    const top = [];
+    let monthTotal = 0;
+    let last90Total = 0;
+    let lastMaintenance = null;
+
+    (events || []).forEach(e => {
+      const cost = Number(resolveEventCost(e)) || 0;
+      if((e.fecha || '').slice(0,7) === monthKey) monthTotal += cost;
+      if(eventDateTs(e) >= last90.getTime()) last90Total += cost;
+      if(cost > 0) top.push(e);
+      if(e.tipo === 'mantenimiento'){
+        lastMaintenance = !lastMaintenance || (e.fecha || '').localeCompare(lastMaintenance.fecha || '') >= 0 ? e : lastMaintenance;
+        const type = e.maintenance?.tipo || 'sin tipo';
+        byType[type] = (byType[type] || 0) + cost;
+        (e.maintenance?.serviceOrder?.items || []).forEach(item => {
+          const system = item.sistema || 'general';
+          bySystem[system] = (bySystem[system] || 0) + (Number(item.total) || 0);
+          interventions[system] = (interventions[system] || 0) + 1;
+        });
+      } else if(e.tipo){
+        byType[e.tipo] = (byType[e.tipo] || 0) + cost;
+      }
+    });
+
+    top.sort((a,b) => (resolveEventCost(b) || 0) - (resolveEventCost(a) || 0));
+    const sortPairs = (obj) => Object.entries(obj).sort((a,b) => b[1] - a[1]);
+    return { monthTotal, last90Total, byType:sortPairs(byType), bySystem:sortPairs(bySystem), top:top.slice(0,5), lastMaintenance, interventions:sortPairs(interventions) };
+  }
+
   function renderFuelPanel(events){
     if(!$fuelPanelTitle || !$fuelPanelBody || !$fuelPanelStats || !$fuelPanelList) return;
 
@@ -1231,6 +1423,7 @@
 
   function renderRecentActivity(events){
     if(!$recentActivityList) return;
+    const stats = computeServiceOrderStats(events);
 
     const recent = (events || [])
       .slice()
@@ -1251,7 +1444,17 @@
         <div class="activityList__meta">${fmtKm(event.km)} km${resolveEventCost(event) ? ` · ${money(Math.round(resolveEventCost(event)))}` : ''}</div>
         <div class="activityList__trail">${safeText((event.descripcion || '').slice(0, 110) || 'Sin descripcion')}</div>
       </li>
-    `).join('');
+    `).join('') + `
+      <li class="serviceStats">
+        <div class="activityList__top"><p class="activityList__title">Gastos y ordenes</p><strong>${money(stats.monthTotal) || '$0'} mes</strong></div>
+        <div class="activityList__meta">Ultimos 90 dias: ${money(stats.last90Total) || '$0'}</div>
+        <div class="activityList__trail">Por tipo: ${stats.byType.slice(0,3).map(([k,v]) => `${safeText(k)} ${money(v)}`).join(' · ') || 'sin datos'}</div>
+        <div class="activityList__trail">Por sistema: ${stats.bySystem.slice(0,4).map(([k,v]) => `${safeText(k)} ${money(v)}`).join(' · ') || 'sin items de orden'}</div>
+        <div class="activityList__trail">Top gastos: ${stats.top.map(e => `${safeText(e.fecha)} ${money(resolveEventCost(e))}`).join(' · ') || 'sin costos'}</div>
+        <div class="activityList__trail">Ultimo mantenimiento: ${stats.lastMaintenance ? `${safeText(stats.lastMaintenance.fecha)} · ${safeText(stats.lastMaintenance.maintenance?.tipo || 'mantenimiento')}` : 'sin mantenimientos'}</div>
+        <div class="activityList__trail">Sistemas mas intervenidos: ${stats.interventions.slice(0,4).map(([k,v]) => `${safeText(k)} (${v})`).join(' · ') || 'sin datos'}</div>
+      </li>
+    `;
   }
 
   function renderAlerts(store){
@@ -1326,6 +1529,7 @@ const diff = Number(gk) - Number(currentKm);
     const events = moto.events || [];
     const fuelInsights = computeFuelInsights(events);
     const spendInsights = computeSpendInsights(events);
+    const orderStats = computeServiceOrderStats(events);
 
     if($dashboardTitle){
       $dashboardTitle.textContent = moto?.meta?.name || 'MotoLog';
@@ -1380,6 +1584,9 @@ const diff = Number(gk) - Number(currentKm);
         : 'sin gastos recientes';
     }
 
+    if($kpiSpendMonth) $kpiSpendMonth.textContent = orderStats.monthTotal ? money(Math.round(orderStats.monthTotal)) : '--';
+    if($kpiSpendMonthHint) $kpiSpendMonthHint.textContent = `90 dias ${money(Math.round(orderStats.last90Total || 0)) || '$0'}`;
+
     renderFuelPanel(events);
     renderRecentActivity(events);
     renderAlerts(store);
@@ -1398,6 +1605,18 @@ const diff = Number(gk) - Number(currentKm);
     }
 
     if(e.tipo === 'mantenimiento' && e.maintenance){
+      if(e.maintenance.mode === 'service_order'){
+        const so = e.maintenance.serviceOrder || {};
+        const items = Array.isArray(so.items) ? so.items : [];
+        const systems = [...new Set(items.map(item => item.sistema).filter(Boolean))];
+        return `
+          <div class="orderSummary">
+            <strong>${safeText(e.maintenance.taller || 'Orden de servicio')}</strong>
+            <span>Orden ${safeText(e.maintenance.orderNumber || 'sin numero')} · ${items.length} items · ${money(so.total || e.costo || 0)}</span>
+            <span>Sistemas: ${safeText(systems.join(', ') || 'general')}</span>
+          </div>
+        `;
+      }
       const t = e.maintenance.tipo ? e.maintenance.tipo : '';
       const tall = e.maintenance.taller ? ` · ${e.maintenance.taller}` : '';
       extra = (t ? t : '') + tall;
@@ -1428,6 +1647,60 @@ const diff = Number(gk) - Number(currentKm);
     const base = safeText(e.descripcion || '');
     if(extra) return `${safeText(extra)}<br><span class="muted">${base}</span>`;
     return base;
+  }
+
+  function closeOrderDetailModal(){
+    if($orderDetailModal) {
+      $orderDetailModal.classList.add('hidden');
+      $orderDetailModal.setAttribute('aria-hidden','true');
+    }
+    if($orderDetailOverlay) $orderDetailOverlay.classList.add('hidden');
+  }
+
+  function openOrderDetailModal(eventId){
+    const store = loadStore();
+    const moto = getMoto(store);
+    const e = (moto.events || []).find(x => x.id === eventId);
+    const so = e?.maintenance?.serviceOrder;
+    if(!$orderDetailModal || !$orderDetailBody || !e || !so) return;
+    const items = Array.isArray(so.items) ? so.items : [];
+    if($orderDetailSub) $orderDetailSub.textContent = `${e.fecha || ''} · ${fmtKm(e.km)} km`;
+    $orderDetailBody.innerHTML = `
+      <div class="detailGrid">
+        <div><strong>Taller</strong><span>${safeText(e.maintenance.taller || '—')}</span></div>
+        <div><strong>Tecnico</strong><span>${safeText(e.maintenance.tecnico || '—')}</span></div>
+        <div><strong>Orden</strong><span>${safeText(e.maintenance.orderNumber || '—')}</span></div>
+        <div><strong>Tipo</strong><span>${safeText(e.maintenance.tipo || '—')}</span></div>
+        <div><strong>Total</strong><span>${money(so.total || e.costo || 0)}</span></div>
+        <div><strong>Garantia</strong><span>${so.warrantyDays ? `${safeText(so.warrantyDays)} dias` : '—'}${so.warrantyUntil ? ` · hasta ${safeText(so.warrantyUntil)}` : ''}</span></div>
+      </div>
+      <div class="tableWrap">
+        <table class="table orderDetailTable">
+          <thead><tr><th>Categoria</th><th>Sistema</th><th>Ref</th><th>Item</th><th>Cant.</th><th>Unit.</th><th>Total</th><th>Garantia</th></tr></thead>
+          <tbody>
+            ${items.map(item => `<tr>
+              <td>${safeText(item.categoria)}</td>
+              <td>${safeText(item.sistema)}</td>
+              <td>${safeText(item.referencia || '')}</td>
+              <td>${safeText(item.nombre || '')}${item.marca ? `<br><span class="muted">${safeText(item.marca)}</span>` : ''}</td>
+              <td>${safeText(item.cantidad)}</td>
+              <td>${money(item.valorUnitario)}</td>
+              <td>${money(item.total)}</td>
+              <td>${safeText(item.garantiaHasta || '')}${item.garantiaKm ? `<br><span class="muted">${fmtKm(item.garantiaKm)} km</span>` : ''}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+      <div class="detailNotes">
+        <p><strong>Cliente:</strong> ${safeText(so.customerNotes || '—')}</p>
+        <p><strong>Tecnico:</strong> ${safeText(so.technicianNotes || '—')}</p>
+        <p><strong>Notas personales:</strong> ${safeText(so.personalNotes || '—')}</p>
+        <p><strong>Soporte:</strong> ${so.supportUrl ? `<a href="${safeText(so.supportUrl)}" target="_blank" rel="noopener">${safeText(so.supportName || so.supportUrl)}</a>` : safeText(so.supportName || '—')}</p>
+      </div>
+    `;
+    if($orderDetailOverlay) $orderDetailOverlay.classList.remove('hidden');
+    $orderDetailModal.classList.remove('hidden');
+    $orderDetailModal.setAttribute('aria-hidden','false');
   }
 
   function renderHistory(store){
@@ -1476,6 +1749,7 @@ const diff = Number(gk) - Number(currentKm);
           <td>${e.costo ? money(e.costo) : ''}</td>
           <td>${detail}</td>
           <td class="tdActions">
+            ${e.maintenance?.mode === 'service_order' ? `<button class="ghost" type="button" data-action="view-order" data-id="${safeText(e.id)}">Ver detalle</button>` : ''}
             <button class="ghost" type="button" data-action="del" data-id="${safeText(e.id)}">Borrar</button>
           </td>
         </tr>
@@ -1486,10 +1760,14 @@ const diff = Number(gk) - Number(currentKm);
     if(!historyBody.__bound){
       historyBody.__bound = true;
       historyBody.addEventListener('click', (ev) => {
-        const btn = ev.target.closest?.('button[data-action="del"]');
+        const btn = ev.target.closest?.('button[data-action]');
         if(!btn) return;
         const id = btn.getAttribute('data-id');
         if(!id) return;
+        if(btn.getAttribute('data-action') === 'view-order'){
+          openOrderDetailModal(id);
+          return;
+        }
         if(!confirm('¿Borrar este evento? Esto no se puede des-borrar.')) return;
 
         const s = loadStore();
@@ -1502,6 +1780,20 @@ const diff = Number(gk) - Number(currentKm);
       });
     }
   }
+
+  on($mntModeQuick, 'change', toggleMaintenanceMode);
+  on($mntModeOrder, 'change', toggleMaintenanceMode);
+  on($btnAddOrderItem, 'click', addServiceOrderItem);
+  on($serviceOrderItems, 'input', updateServiceOrderTotal);
+  on($serviceOrderItems, 'change', updateServiceOrderTotal);
+  on($serviceOrderItems, 'click', (ev) => {
+    const btn = ev.target.closest?.('[data-order-remove]');
+    if(!btn) return;
+    btn.closest('.orderItem')?.remove();
+    updateServiceOrderTotal();
+  });
+  on($orderDetailClose, 'click', closeOrderDetailModal);
+  on($orderDetailOverlay, 'click', closeOrderDetailModal);
 
   /* =========================
      Full render

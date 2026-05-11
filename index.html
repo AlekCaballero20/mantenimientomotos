@@ -229,7 +229,7 @@
         </article>
 
         <article class="kpi card">
-          <span class="kpi__label">Gasto 30 dias</span>
+          <span class="kpi__label">Gasto mensual</span>
           <div class="kpiRow">
             <div class="kpi__value kpi__value--compact" id="kpiSpendMonth">—</div>
           </div>
@@ -322,12 +322,24 @@
 
             <!-- Subform: mantenimiento -->
             <div class="subform" id="subformMantenimiento" hidden>
+              <div class="modeSwitch" role="group" aria-label="Modo de mantenimiento">
+                <label class="check modeSwitch__option">
+                  <input type="radio" name="maintenanceMode" id="mntModeQuick" value="quick" checked />
+                  Mantenimiento rapido
+                </label>
+                <label class="check modeSwitch__option">
+                  <input type="radio" name="maintenanceMode" id="mntModeOrder" value="service_order" />
+                  Orden de servicio completa
+                </label>
+              </div>
+
               <div class="formGrid">
                 <label for="mntTipo">Tipo</label>
                 <select id="mntTipo">
                   <option value="preventivo">Preventivo</option>
                   <option value="correctivo">Correctivo</option>
                   <option value="revision">Revision</option>
+                  <option value="tecnomecanica">Tecnomecanica</option>
                 </select>
 
                 <label for="mntTaller">Taller / persona</label>
@@ -342,6 +354,47 @@
                 <label class="check"><input id="chkCadena" type="checkbox" /> Cadena</label>
                 <label class="check"><input id="chkFrenos" type="checkbox" /> Frenos</label>
                 <label class="check"><input id="chkLuces" type="checkbox" /> Luces</label>
+              </div>
+
+              <div id="serviceOrderFields" class="serviceOrderFields" hidden>
+                <h3 class="subTitle">Orden de servicio</h3>
+                <div class="formGrid">
+                  <label for="mntOrderNumber">Numero de orden</label>
+                  <input id="mntOrderNumber" type="text" placeholder="Ej: OS-1024" />
+
+                  <label for="mntTechnician">Tecnico / responsable</label>
+                  <input id="mntTechnician" type="text" placeholder="Opcional" />
+
+                  <label for="mntWarrantyDays">Garantia en dias</label>
+                  <input id="mntWarrantyDays" type="number" inputmode="numeric" min="0" placeholder="Opcional" />
+
+                  <label for="mntWarrantyUntil">Garantia hasta</label>
+                  <input id="mntWarrantyUntil" type="date" />
+
+                  <label for="mntSupportName">Soporte / PDF / foto</label>
+                  <input id="mntSupportName" type="text" placeholder="Nombre del soporte" />
+
+                  <label for="mntSupportUrl">Link soporte</label>
+                  <input id="mntSupportUrl" type="url" placeholder="https://..." />
+                </div>
+
+                <h3 class="subTitle">Items de la orden</h3>
+                <div id="serviceOrderItems" class="orderItems"></div>
+                <div class="toolbar orderToolbar">
+                  <button id="btnAddOrderItem" type="button" class="secondary">+ Agregar item</button>
+                  <strong id="serviceOrderTotal">Total: $0</strong>
+                </div>
+
+                <div class="formGrid formGrid--notes">
+                  <label for="mntCustomerNotes">Observaciones del cliente</label>
+                  <textarea id="mntCustomerNotes" rows="2"></textarea>
+
+                  <label for="mntTechnicianNotes">Observaciones del tecnico</label>
+                  <textarea id="mntTechnicianNotes" rows="2"></textarea>
+
+                  <label for="mntPersonalNotes">Notas personales</label>
+                  <textarea id="mntPersonalNotes" rows="2"></textarea>
+                </div>
               </div>
             </div>
 
@@ -675,6 +728,18 @@
         <button class="secondary" id="reminderCancel" type="button">Cancelar</button>
       </div>
     </div>
+  </section>
+
+  <div class="overlay hidden" id="orderDetailOverlay" aria-hidden="true"></div>
+  <section class="modal modal--wide hidden" id="orderDetailModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="orderDetailTitle">
+    <div class="modalHead">
+      <div>
+        <h3 class="modalTitle" id="orderDetailTitle">Detalle de orden</h3>
+        <p class="modalSub" id="orderDetailSub">Orden de servicio</p>
+      </div>
+      <button class="iconBtn" id="orderDetailClose" type="button" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="modalBody" id="orderDetailBody"></div>
   </section>
 
   <!-- =========================
