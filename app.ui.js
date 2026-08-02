@@ -67,6 +67,28 @@
   const $remDate = qs('#remDate');
   const $remKm   = qs('#remKm');
   const $remDesc = qs('#remDesc');
+  const $btnEditMotoProfile = qs('#btnEditMotoProfile');
+  const $btnEditBudget = qs('#btnEditBudget');
+  const $motoProfileOverlay = qs('#motoProfileOverlay');
+  const $motoProfileModal = qs('#motoProfileModal');
+  const $motoProfileClose = qs('#motoProfileClose');
+  const $motoProfileCancel = qs('#motoProfileCancel');
+  const $motoProfileSave = qs('#motoProfileSave');
+  const $motoProfilePhoto = qs('#motoProfilePhoto');
+  const $motoProfilePreview = qs('#motoProfilePreview');
+  const $motoProfileFallback = qs('#motoProfileFallback');
+  const $motoProfileRemovePhoto = qs('#motoProfileRemovePhoto');
+  const $profileName = qs('#profileName');
+  const $profilePlate = qs('#profilePlate');
+  const $profileBrand = qs('#profileBrand');
+  const $profileModel = qs('#profileModel');
+  const $profileYear = qs('#profileYear');
+  const $profileCc = qs('#profileCc');
+  const $profileTank = qs('#profileTank');
+  const $profileOil = qs('#profileOil');
+  const $profileTires = qs('#profileTires');
+  const $profileBudget = qs('#profileBudget');
+  let pendingMotoPhoto = '';
 
   /* =========================
      Utils UI
@@ -118,6 +140,134 @@
     if(isModalOpen($motoModal)) closeMotoModal();
     if(isModalOpen($delMotoModal)) closeDelMotoModal();
     if(isModalOpen($reminderModal)) closeReminderModal();
+    if(isModalOpen($motoProfileModal)) closeMotoProfileModal();
+  }
+
+  function setProfilePhotoPreview(dataUrl){
+    pendingMotoPhoto = dataUrl || '';
+    if(!$motoProfilePreview || !$motoProfileFallback) return;
+    if(pendingMotoPhoto){
+      $motoProfilePreview.src = pendingMotoPhoto;
+      $motoProfilePreview.classList.remove('hidden');
+      $motoProfileFallback.classList.add('hidden');
+    } else {
+      $motoProfilePreview.removeAttribute('src');
+      $motoProfilePreview.classList.add('hidden');
+      $motoProfileFallback.classList.remove('hidden');
+    }
+  }
+
+  async function compressMotoPhoto(file){
+    if(!file || !file.type.startsWith('image/')) throw new Error('Selecciona una imagen válida.');
+    if(file.size > 12 * 1024 * 1024) throw new Error('La foto es demasiado pesada. Usa una menor de 12 MB.');
+    let bitmap;
+    let revokeUrl = '';
+    if('createImageBitmap' in window){
+      bitmap = await createImageBitmap(file);
+    } else {
+      revokeUrl = URL.createObjectURL(file);
+      bitmap = await new Promise((resolve,reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('No pude leer esta imagen.'));
+        img.src = revokeUrl;
+      });
+    }
+    const maxW = 520;
+    const maxH = 390;
+    const ratio = Math.min(1, maxW / bitmap.width, maxH / bitmap.height);
+    const width = Math.max(1, Math.round(bitmap.width * ratio));
+    const height = Math.max(1, Math.round(bitmap.height * ratio));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d', { alpha:false });
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0,0,width,height);
+    ctx.drawImage(bitmap,0,0,width,height);
+    bitmap.close?.();
+    if(revokeUrl) URL.revokeObjectURL(revokeUrl);
+    let quality = .74;
+    let dataUrl = canvas.toDataURL('image/jpeg', quality);
+    while(dataUrl.length > 90000 && quality > .42){
+      quality -= .08;
+      dataUrl = canvas.toDataURL('image/jpeg', quality);
+    }
+    if(dataUrl.length > 140000) throw new Error('No pude comprimir suficientemente esta foto. Prueba con otra más sencilla.');
+    return dataUrl;
+  }
+
+  function openMotoProfileModal(focusBudget=false){
+    if(!$motoProfileModal) return;
+    const moto = getMoto(loadStore());
+    const meta = moto?.meta || {};
+    if($profileName) $profileName.value = meta.name || '';
+    if($profilePlate) $profilePlate.value = meta.plate || '';
+    if($profileBrand) $profileBrand.value = meta.brand || '';
+    if($profileModel) $profileModel.value = meta.model || '';
+    if($profileYear) $profileYear.value = meta.year || '';
+    if($profileCc) $profileCc.value = meta.cc || '';
+    if($profileTank) $profileTank.value = meta.tankLiters || '';
+    if($profileOil) $profileOil.value = meta.oilSpec || '';
+    if($profileTires) $profileTires.value = meta.tirePressure || '';
+    if($profileBudget) $profileBudget.value = meta.monthlyBudget || '';
+    setProfilePhotoPreview(meta.photoDataUrl || '');
+    if($motoProfilePhoto) $motoProfilePhoto.value = '';
+    $motoProfileOverlay?.classList.remove('hidden');
+    $motoProfileModal.classList.remove('hidden');
+    $motoProfileModal.setAttribute('aria-hidden','false');
+    setTimeout(() => { try { (focusBudget ? $profileBudget : $profileName)?.focus(); } catch{} }, 0);
+  }
+
+  function closeMotoProfileModal(){
+    if(!$motoProfileModal) return;
+    $motoProfileModal.classList.add('hidden');
+    $motoProfileModal.setAttribute('aria-hidden','true');
+    $motoProfileOverlay?.classList.add('hidden');
+    pendingMotoPhoto = '';
+  }
+
+  function saveMotoProfile(){
+    const name = ($profileName?.value || '').trim();
+    if(!name) return toast('El nombre de la moto es obligatorio.', 'warn', 2400);
+    const store = loadStore();
+    const key = getMotoKey(store);
+    const moto = store.motos[key];
+    moto.meta = {
+      ...(moto.meta || {}),
+      name,
+      plate:($profilePlate?.value || '').trim().toUpperCase(),
+      brand:($profileBrand?.value || '').trim(),
+      model:($profileModel?.value || '').trim(),
+      year:Number($profileYear?.value) || null,
+      cc:Number($profileCc?.value) || null,
+      tankLiters:Number($profileTank?.value) || null,
+      oilSpec:($profileOil?.value || '').trim(),
+      tirePressure:($profileTires?.value || '').trim(),
+      monthlyBudget:Number($profileBudget?.value) || null,
+      photoDataUrl:pendingMotoPhoto
+    };
+    saveStore(store);
+    hydrateMotoSelect(store,key);
+    closeMotoProfileModal();
+    fullRender();
+    toast('Perfil de la moto actualizado.', 'ok', 1800);
+  }
+
+  function initMotoProfile(){
+    on($btnEditMotoProfile,'click',() => openMotoProfileModal(false));
+    on($btnEditBudget,'click',() => openMotoProfileModal(true));
+    on($motoProfileClose,'click',closeMotoProfileModal);
+    on($motoProfileCancel,'click',closeMotoProfileModal);
+    on($motoProfileOverlay,'click',closeMotoProfileModal);
+    on($motoProfileSave,'click',saveMotoProfile);
+    on($motoProfileRemovePhoto,'click',() => setProfilePhotoPreview(''));
+    on($motoProfilePhoto,'change',async (event) => {
+      const file = event.target.files?.[0];
+      if(!file) return;
+      try { setStatus('Preparando foto…','ok'); setProfilePhotoPreview(await compressMotoPhoto(file)); setStatus('Foto lista','ok',1000); }
+      catch(error){ toast(error.message || 'No pude procesar la foto.','warn',3200); }
+    });
   }
 
   function parseISODate(iso){
@@ -925,6 +1075,7 @@
     initMotoSelect();
     initSmartForm();
     initMotoModal();
+    initMotoProfile();
     initDelMotoModal();
     initExportImport();
     initMenu();

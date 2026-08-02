@@ -65,6 +65,9 @@
   const $mntCustomerNotes = qs('#mntCustomerNotes');
   const $mntTechnicianNotes = qs('#mntTechnicianNotes');
   const $mntPersonalNotes = qs('#mntPersonalNotes');
+  const $orderAiText = qs('#orderAiText');
+  const $btnApplyOrderText = qs('#btnApplyOrderText');
+  const $btnCopyOrderPrompt = qs('#btnCopyOrderPrompt');
 
   const $chkAceite       = qs('#chkAceite');
   const $chkFiltroAire   = qs('#chkFiltroAire');
@@ -110,6 +113,16 @@
   const $fuelPanelList     = qs('#fuelPanelList');
   const $recentActivityList = qs('#recentActivityList');
   const $alertsList        = qs('#alertsList');
+  const $dashboardMotoPhoto = qs('#dashboardMotoPhoto');
+  const $dashboardMotoFallback = qs('#dashboardMotoFallback');
+  const $dashboardMotoMeta = qs('#dashboardMotoMeta');
+  const $financePanelBody = qs('#financePanelBody');
+  const $financePanelStats = qs('#financePanelStats');
+  const $budgetMeter = qs('#budgetMeter');
+  const $costBreakdown = qs('#costBreakdown');
+  const $maintenancePanelBody = qs('#maintenancePanelBody');
+  const $maintenanceList = qs('#maintenanceList');
+  const $healthScore = qs('#healthScore');
 
   /* =========================
      DOM refs (docs cards)
@@ -144,6 +157,7 @@
   ========================= */
   const $remindersBody  = qs('#remindersBody');
   const $btnAddReminder = qs('#btnAddReminder');
+  const $btnRecommendedPlan = qs('#btnRecommendedPlan');
 
   /* =========================
      DOM refs (historial)
@@ -156,6 +170,8 @@
   const $orderDetailClose = qs('#orderDetailClose');
   const $orderDetailBody = qs('#orderDetailBody');
   const $orderDetailSub = qs('#orderDetailSub');
+  const $orderDetailEdit = qs('#orderDetailEdit');
+  const $orderDetailAddNote = qs('#orderDetailAddNote');
 
   /* =========================
      Toast + StatusBar
@@ -199,6 +215,8 @@
      Estado
   ========================= */
   let currentType = null;
+  let editingEventId = null;
+  let openOrderEventId = null;
 
   /* =========================
      Storage
@@ -286,6 +304,14 @@
     m.meta.name ||= 'Moto';
     m.meta.cc = (m.meta.cc === '' || m.meta.cc === undefined) ? null : (Number(m.meta.cc) || m.meta.cc || null);
     m.meta.plate ||= '';
+    m.meta.brand ||= '';
+    m.meta.model ||= '';
+    m.meta.year = m.meta.year ? (Number(m.meta.year) || null) : null;
+    m.meta.tankLiters = m.meta.tankLiters ? (Number(m.meta.tankLiters) || null) : null;
+    m.meta.oilSpec ||= '';
+    m.meta.tirePressure ||= '';
+    m.meta.monthlyBudget = m.meta.monthlyBudget ? (Number(m.meta.monthlyBudget) || null) : null;
+    m.meta.photoDataUrl ||= '';
 
     // sanear eventos
     m.events = (m.events || [])
@@ -577,7 +603,7 @@
     return !!($mntModeOrder && $mntModeOrder.checked);
   }
 
-  function makeOrderItemRow(){
+  function makeOrderItemRow(seed={}){
     const row = document.createElement('div');
     row.className = 'orderItem';
     row.innerHTML = `
@@ -596,6 +622,12 @@
       </div>
       <button class="ghost orderItem__remove" type="button" data-order-remove>Eliminar item</button>
     `;
+    Object.entries(seed || {}).forEach(([key, value]) => {
+      const input = qs(`[data-order-field="${key}"]`, row);
+      if(!input) return;
+      if(input.type === 'checkbox') input.checked = !!value;
+      else if(value !== null && value !== undefined) input.value = value;
+    });
     return row;
   }
 
@@ -615,9 +647,9 @@
     return total;
   }
 
-  function addServiceOrderItem(){
+  function addServiceOrderItem(seed={}){
     if(!$serviceOrderItems) return;
-    $serviceOrderItems.appendChild(makeOrderItemRow());
+    $serviceOrderItems.appendChild(makeOrderItemRow(seed));
     updateServiceOrderTotal();
   }
 
@@ -634,6 +666,31 @@
     [$mntOrderNumber,$mntTechnician,$mntWarrantyDays,$mntWarrantyUntil,$mntSupportName,$mntSupportUrl,$mntCustomerNotes,$mntTechnicianNotes,$mntPersonalNotes].forEach(el => { if(el) el.value = ''; });
     if($serviceOrderItems) $serviceOrderItems.innerHTML = '';
     toggleMaintenanceMode();
+  }
+
+  const ORDER_AI_PROMPT = `Lee esta orden de servicio de moto y responde SOLO JSON válido, sin markdown. Usa este formato: {"orden":"","fecha":"AAAA-MM-DD","km":0,"taller":"","tecnico":"","garantiaDias":null,"descripcion":"resumen corto","notasCliente":"","notasTecnico":"","items":[{"categoria":"repuesto|servicio|insumo|mano_obra|otro","sistema":"frenos|motor|transmision|suspension|electrico|llantas|direccion|general","referencia":"","nombre":"","cantidad":1,"valorUnitario":0,"marca":""}]}. Conserva valores y nombres exactos de la orden.`;
+
+  function applyAiOrderText(){
+    const raw = ($orderAiText?.value || '').trim().replace(/^```(?:json)?\s*|\s*```$/gi, '');
+    if(!raw) return toast('Pega primero la respuesta de la IA.', 'warn', 2400);
+    let data;
+    try { data = JSON.parse(raw); } catch { return toast('El texto debe ser JSON válido. Usa “Copiar instrucciones” y pide a la IA que responda solo JSON.', 'warn', 4200); }
+    if(!data || typeof data !== 'object') return toast('No encontré datos de una orden.', 'warn');
+    if($mntOrderNumber) $mntOrderNumber.value = data.orden || data.orderNumber || '';
+    if($fecha && (data.fecha || data.date)) $fecha.value = data.fecha || data.date;
+    if($km && Number(data.km || data.kilometraje)) $km.value = Number(data.km || data.kilometraje);
+    if($mntTaller) $mntTaller.value = data.taller || '';
+    if($mntTechnician) $mntTechnician.value = data.tecnico || data.technician || '';
+    if($mntWarrantyDays && data.garantiaDias != null) $mntWarrantyDays.value = data.garantiaDias;
+    if($desc && data.descripcion) $desc.value = data.descripcion;
+    if($mntCustomerNotes) $mntCustomerNotes.value = data.notasCliente || data.customerNotes || '';
+    if($mntTechnicianNotes) $mntTechnicianNotes.value = data.notasTecnico || data.technicianNotes || '';
+    if($serviceOrderItems){
+      $serviceOrderItems.innerHTML = '';
+      (Array.isArray(data.items) ? data.items : []).forEach(item => addServiceOrderItem({ ...item, categoria:item.categoria || 'servicio', sistema:item.sistema || 'general' }));
+    }
+    updateServiceOrderTotal();
+    toast('Orden aplicada. Revísala y guarda cuando esté correcta.', 'ok', 2600);
   }
 
   function readServiceOrderItems(){
@@ -690,15 +747,23 @@
   /* =========================
      Form: abrir/cerrar/subforms
   ========================= */
-  function showFormForType(type){
+  function showFormForType(type, preserveEdit=false){
     const repForm = qs('#subformRepuesto');
     const symForm = qs('#subformSintoma');
+    if(!preserveEdit) {
+      editingEventId = null;
+      if(guardarBtn) guardarBtn.textContent = 'Guardar';
+    }
     currentType = type;
 
-    if(formTitle) formTitle.textContent = `Nuevo ${humanType(type)}`;
+    if(formTitle) formTitle.textContent = editingEventId ? `Editar ${humanType(type)}` : `Nuevo ${humanType(type)}`;
     if(formTypeBadge) formTypeBadge.textContent = humanType(type);
 
     if($fecha && !$fecha.value) $fecha.value = todayISO();
+    if($km && !$km.value){
+      const knownKm = getCurrentKm(getMoto(loadStore()).events || []);
+      if(knownKm) $km.value = knownKm;
+    }
     if(formSection) setHidden(formSection, false);
 
     if(subGasolina)      subGasolina.hidden      = (type !== 'gasolina');
@@ -750,6 +815,8 @@
     if(sinSeveridad) sinSeveridad.value = '3';
     if(sinRepite) sinRepite.checked = false;
 
+    editingEventId = null;
+    if(guardarBtn) guardarBtn.textContent = 'Guardar';
     currentType = null;
     setStatus('Listo', 'ok', 900);
     try{ window.dispatchEvent(new CustomEvent('motolog:form-cleared')); } catch {}
@@ -792,14 +859,16 @@
     if(!isFinite(km) || km <= 0) return { error:'El kilometraje debe ser un número mayor a 0.' };
     if(!descripcion) return { error:'La descripción es obligatoria.' };
 
+    const existing = editingEventId ? (getMoto(loadStore()).events || []).find(e => e.id === editingEventId) : null;
     const base = {
-      id: uid(),
+      id: existing?.id || uid(),
       tipo: currentType,
       fecha,
       km,
       descripcion,
       costo,
-      created_at: new Date().toISOString()
+      created_at: existing?.created_at || new Date().toISOString(),
+      updated_at: existing ? new Date().toISOString() : undefined
     };
 
     if(currentType === 'gasolina'){
@@ -944,7 +1013,9 @@
     const motoKey = getMotoKey(store);
     const moto = store.motos[motoKey];
 
-    moto.events.push(event);
+    const existingIndex = (moto.events || []).findIndex(e => e.id === event.id);
+    if(existingIndex >= 0) moto.events[existingIndex] = event;
+    else moto.events.push(event);
 
     moto.events.sort((a,b)=>{
       if((a.fecha||'') !== (b.fecha||'')) return (a.fecha||'').localeCompare(b.fecha||'');
@@ -974,6 +1045,47 @@
 
     store.selected_moto = motoKey;
     saveStore(store);
+  }
+
+  function editEvent(eventId, addNote=false){
+    const event = (getMoto(loadStore()).events || []).find(e => e.id === eventId);
+    if(!event) return toast('No encontré el reporte para editar.', 'warn');
+    editingEventId = event.id;
+    showFormForType(event.tipo, true);
+    if($fecha) $fecha.value = event.fecha || '';
+    if($km) $km.value = event.km || '';
+    if($costo) $costo.value = event.costo ?? '';
+    if($desc) $desc.value = event.descripcion || '';
+    if(event.tipo === 'mantenimiento'){
+      const m = event.maintenance || {};
+      if($mntTipo) $mntTipo.value = m.tipo || 'preventivo';
+      if($mntTaller) $mntTaller.value = m.taller || '';
+      const checks = m.checklist || {};
+      [[ $chkAceite,'aceite'],[$chkFiltroAire,'filtro_aire'],[$chkFiltroAceite,'filtro_aceite'],[$chkFrenos,'frenos'],[$chkCadena,'cadena'],[$chkLuces,'luces']].forEach(([el,key]) => { if(el) el.checked=!!checks[key]; });
+      if(m.mode === 'service_order'){
+        if($mntModeOrder) $mntModeOrder.checked = true;
+        toggleMaintenanceMode();
+        const so = m.serviceOrder || {};
+        if($mntOrderNumber) $mntOrderNumber.value = m.orderNumber || '';
+        if($mntTechnician) $mntTechnician.value = m.tecnico || '';
+        if($mntWarrantyDays) $mntWarrantyDays.value = so.warrantyDays ?? '';
+        if($mntWarrantyUntil) $mntWarrantyUntil.value = so.warrantyUntil || '';
+        if($mntSupportName) $mntSupportName.value = so.supportName || '';
+        if($mntSupportUrl) $mntSupportUrl.value = so.supportUrl || '';
+        if($mntCustomerNotes) $mntCustomerNotes.value = so.customerNotes || '';
+        if($mntTechnicianNotes) $mntTechnicianNotes.value = so.technicianNotes || '';
+        if($mntPersonalNotes) $mntPersonalNotes.value = so.personalNotes || '';
+        if($serviceOrderItems){ $serviceOrderItems.innerHTML=''; (so.items || []).forEach(item => addServiceOrderItem(item)); }
+        updateServiceOrderTotal();
+      }
+    }
+    if(addNote && $mntPersonalNotes){
+      if($mntModeOrder) $mntModeOrder.checked = true;
+      toggleMaintenanceMode();
+      $mntPersonalNotes.focus();
+    }
+    if(guardarBtn) guardarBtn.textContent = 'Guardar cambios';
+    activateTabById('tabRegistrar', true);
   }
 
   /* =========================
@@ -1013,6 +1125,37 @@
 
     out.status = isOver ? 'vencido' : (isSoon ? 'pronto' : 'ok');
     return out;
+  }
+
+  function installRecommendedPlan(){
+    const store = loadStore();
+    const key = getMotoKey(store);
+    const moto = store.motos[key];
+    const currentKm = getCurrentKm(moto.events) ?? null;
+    const baseDate = todayISO();
+    const plan = [
+      ['Cambio de aceite',3000,null],
+      ['Lubricar/ajustar cadena',500,null],
+      ['Revision de frenos',3000,null],
+      ['Filtro de aire',3000,null],
+      ['Bujia',9000,null],
+      ['Revision de llantas',1000,30],
+      ['Kit de arrastre',12000,null],
+      ['Liquido de frenos',null,730],
+      ['Bateria',null,365],
+      ['Refrigerante',null,730],
+      ['Aceite suspension delantera',20000,null]
+    ];
+    const existing = new Set((moto.reminders || []).map(r => normalizeName(r.name)));
+    let added = 0;
+    plan.forEach(([name,everyKm,everyDays]) => {
+      if(existing.has(normalizeName(name))) return;
+      moto.reminders.push({id:uid(),name,every_km:everyKm,every_days:everyDays,last_km:currentKm,last_date:baseDate});
+      added += 1;
+    });
+    saveStore(store);
+    fullRender();
+    toast(added ? `${added} cuidados agregados al plan.` : 'El plan motero ya estaba completo.', 'ok', 2200);
   }
 
   function statusChip(status, label){
@@ -1299,6 +1442,18 @@
     const fuels30 = fuels.filter(e => eventDateTs(e) >= last30Ts);
     const spend30 = sumNums(fuels30.map(resolveEventCost));
     const liters30 = sumNums(fuels30.map(e => e.fuel?.litros));
+    const stationRows = {};
+    intervals.forEach(row => {
+      const station = (row.to.fuel?.estacion || '').trim();
+      if(!station) return;
+      stationRows[station] ||= [];
+      stationRows[station].push(row.km_per_l);
+    });
+    const bestStation = Object.entries(stationRows)
+      .map(([name,values]) => ({name,avg:avgNums(values),loads:values.length}))
+      .sort((a,b) => (b.avg || 0) - (a.avg || 0))[0] || null;
+    const previousAverage = intervals.length > 1 ? avgNums(intervals.slice(-4,-1).map(x => x.km_per_l)) : null;
+    const efficiencyChange = lastInterval && previousAverage ? ((lastInterval.km_per_l - previousAverage) / previousAverage) * 100 : null;
 
     return {
       fuels,
@@ -1309,6 +1464,8 @@
       avgKmPerL: avgNums(recentIntervals.map(x => x.km_per_l)),
       avgCostPerKm: avgNums(recentIntervals.map(x => x.cost_per_km)),
       bestKmPerL: recentIntervals.length ? Math.max(...recentIntervals.map(x => x.km_per_l)) : null,
+      bestStation,
+      efficiencyChange,
       spend30,
       liters30,
       loads30: fuels30.length
@@ -1327,6 +1484,103 @@
       fuel30: sumNums(recent.filter(e => e.tipo === 'gasolina').map(resolveEventCost)),
       maintenance30: sumNums(recent.filter(e => e.tipo === 'mantenimiento').map(resolveEventCost))
     };
+  }
+
+  function computeFinanceInsights(events){
+    const now = new Date();
+    const monthKey = now.toISOString().slice(0,7);
+    const yearKey = now.toISOString().slice(0,4);
+    const withCost = (events || []).map(e => ({ event:e, cost:Number(resolveEventCost(e)) || 0 })).filter(x => x.cost > 0);
+    const month = withCost.filter(x => (x.event.fecha || '').slice(0,7) === monthKey);
+    const year = withCost.filter(x => (x.event.fecha || '').slice(0,4) === yearKey);
+    const byType = {};
+    month.forEach(({event,cost}) => { byType[event.tipo || 'otro'] = (byType[event.tipo || 'otro'] || 0) + cost; });
+    const kms = (events || []).map(e => Number(e.km)).filter(n => isFinite(n) && n > 0);
+    const trackedKm = kms.length > 1 ? Math.max(...kms) - Math.min(...kms) : 0;
+    const lifetime = sumNums(withCost.map(x => x.cost));
+    return {
+      month:sumNums(month.map(x => x.cost)),
+      year:sumNums(year.map(x => x.cost)),
+      lifetime,
+      trackedKm,
+      totalCostPerKm:trackedKm > 0 ? lifetime / trackedKm : null,
+      byType:Object.entries(byType).sort((a,b) => b[1] - a[1])
+    };
+  }
+
+  function renderMotoProfile(moto){
+    const meta = moto?.meta || {};
+    if($dashboardMotoPhoto){
+      if(meta.photoDataUrl){
+        $dashboardMotoPhoto.src = meta.photoDataUrl;
+        $dashboardMotoPhoto.classList.remove('hidden');
+        $dashboardMotoFallback?.classList.add('hidden');
+      } else {
+        $dashboardMotoPhoto.removeAttribute('src');
+        $dashboardMotoPhoto.classList.add('hidden');
+        $dashboardMotoFallback?.classList.remove('hidden');
+      }
+    }
+    if($dashboardMotoMeta){
+      const main = [meta.brand, meta.model, meta.year, meta.cc ? `${meta.cc} cc` : '', meta.plate ? `Placa ${meta.plate}` : ''].filter(Boolean);
+      const tech = [meta.oilSpec ? `Aceite ${meta.oilSpec}` : '', meta.tirePressure ? `Llantas ${meta.tirePressure}` : ''].filter(Boolean);
+      $dashboardMotoMeta.textContent = main.join(' · ') || 'Completa la ficha técnica y agrega una foto';
+      $dashboardMotoMeta.title = tech.join(' · ');
+    }
+  }
+
+  function renderFinancePanel(moto, events){
+    if(!$financePanelStats || !$budgetMeter || !$costBreakdown) return;
+    const info = computeFinanceInsights(events);
+    const budget = Number(moto?.meta?.monthlyBudget) || 0;
+    if($financePanelBody){
+      $financePanelBody.textContent = info.month
+        ? `Este mes llevas ${money(info.month)}. En ${new Date().getFullYear()} has invertido ${money(info.year)}.`
+        : 'Aún no hay gastos este mes. Cada registro con costo aparecerá aquí.';
+    }
+    $financePanelStats.innerHTML = [
+      {label:'Este mes',value:money(info.month) || '$0'},
+      {label:'Este año',value:money(info.year) || '$0'},
+      {label:'Inversión registrada',value:money(info.lifetime) || '$0'},
+      {label:'Costo total por km',value:info.totalCostPerKm ? `${money(Math.round(info.totalCostPerKm))}/km` : 'Faltan km'}
+    ].map(x => `<div class="statPill"><span class="statPill__label">${x.label}</span><span class="statPill__value">${x.value}</span></div>`).join('');
+    if(budget > 0){
+      const pct = Math.round((info.month / budget) * 100);
+      const tone = pct >= 100 ? 'bad' : pct >= 80 ? 'warn' : 'ok';
+      $budgetMeter.dataset.tone = tone;
+      $budgetMeter.innerHTML = `<div class="budgetMeter__top"><span>Presupuesto ${money(budget)}</span><strong>${pct}% usado</strong></div><div class="budgetMeter__track"><div class="budgetMeter__fill" style="width:${Math.min(100,pct)}%"></div></div>`;
+    } else {
+      $budgetMeter.dataset.tone = 'ok';
+      $budgetMeter.innerHTML = `<div class="emptyState">Define un presupuesto mensual para saber si vas dentro del plan.</div>`;
+    }
+    const max = info.byType[0]?.[1] || 1;
+    const labels = {gasolina:'Gasolina',mantenimiento:'Mantenimiento',repuesto:'Repuestos',sintoma:'Diagnóstico'};
+    $costBreakdown.innerHTML = info.byType.length ? info.byType.map(([type,value]) => `<div class="costRow"><span>${safeText(labels[type] || humanType(type))}</span><div class="costRow__bar"><span style="width:${Math.max(4,Math.round(value/max*100))}%"></span></div><strong>${money(value)}</strong></div>`).join('') : '';
+  }
+
+  function maintenanceDueText(calc){
+    const parts = [];
+    if(calc.due_in_km !== null) parts.push(calc.due_in_km < 0 ? `pasado ${fmtKm(Math.abs(calc.due_in_km))} km` : `faltan ${fmtKm(calc.due_in_km)} km`);
+    if(calc.due_in_days !== null) parts.push(calc.due_in_days < 0 ? `pasado ${Math.abs(calc.due_in_days)} días` : `faltan ${calc.due_in_days} días`);
+    return parts.join(' · ') || 'Sin ciclo definido';
+  }
+
+  function renderMaintenancePanel(moto, events){
+    if(!$maintenanceList || !$healthScore) return;
+    const currentKm = getCurrentKm(events) ?? 0;
+    const rows = (moto.reminders || []).map(r => ({r,calc:computeReminderNext(r,currentKm,new Date())}));
+    const rank = {vencido:0,pronto:1,ok:2};
+    rows.sort((a,b) => (rank[a.calc.status]??3) - (rank[b.calc.status]??3));
+    const overdue = rows.filter(x => x.calc.status === 'vencido').length;
+    const soon = rows.filter(x => x.calc.status === 'pronto').length;
+    const urgentSymptoms = (events || []).filter(e => e.tipo === 'sintoma' && Number(e.symptom?.severidad) >= 4).slice(-3).length;
+    const expiredDocs = ['soat','rtm','imp'].filter(k => docStatus(moto.docs?.[k]).status === 'vencido').length;
+    const score = Math.max(0, 100 - overdue*15 - soon*6 - urgentSymptoms*8 - expiredDocs*12);
+    const tone = score < 60 ? 'bad' : score < 82 ? 'warn' : 'ok';
+    $healthScore.textContent = `${score}%`;
+    $healthScore.dataset.tone = tone;
+    if($maintenancePanelBody) $maintenancePanelBody.textContent = overdue ? `${overdue} cuidado${overdue===1?'':'s'} vencido${overdue===1?'':'s'}. Atiéndelo primero.` : soon ? `${soon} cuidado${soon===1?'':'s'} próximo${soon===1?'':'s'}.` : 'Los ciclos configurados están al día.';
+    $maintenanceList.innerHTML = rows.length ? rows.slice(0,5).map(({r,calc}) => `<div class="maintenanceItem" data-status="${calc.status}"><i class="maintenanceItem__dot"></i><div><strong>${safeText(r.name)}</strong><span>${safeText(maintenanceDueText(calc))}</span></div><div class="maintenanceItem__state">${calc.status === 'vencido' ? 'Vencido' : calc.status === 'pronto' ? 'Próximo' : 'Al día'}</div></div>`).join('') : `<div class="emptyState">Agrega ciclos de mantenimiento para recibir recomendaciones.</div>`;
   }
 
   function computeServiceOrderStats(events){
@@ -1366,7 +1620,7 @@
     return { monthTotal, last90Total, byType:sortPairs(byType), bySystem:sortPairs(bySystem), top:top.slice(0,5), lastMaintenance, interventions:sortPairs(interventions) };
   }
 
-  function renderFuelPanel(events){
+  function renderFuelPanel(events, moto=null){
     if(!$fuelPanelTitle || !$fuelPanelBody || !$fuelPanelStats || !$fuelPanelList) return;
 
     const insights = computeFuelInsights(events);
@@ -1386,15 +1640,21 @@
     if(lastInterval){
       $fuelPanelTitle.textContent = 'Combustible bajo control';
       $fuelPanelBody.textContent = `Desde la ultima carga recorriste ${fmtKm(lastInterval.delta_km)} km. El promedio reciente va en ${lastInterval.km_per_l.toFixed(1)} km/L y ${lastInterval.cost_per_km ? money(Math.round(lastInterval.cost_per_km)) : 'sin costo/km'} por km.`;
+      if(insights.efficiencyChange !== null && insights.efficiencyChange <= -15){
+        $fuelPanelBody.textContent += ` El rendimiento bajó ${Math.abs(Math.round(insights.efficiencyChange))}%: revisa presión de llantas, cadena y filtro de aire.`;
+      }
     } else {
       $fuelPanelTitle.textContent = 'Primera carga registrada';
       $fuelPanelBody.textContent = 'Con la siguiente carga ya podremos medir kilometros por litro y costo por kilometro.';
     }
 
+    const autonomy = insights.avgKmPerL && Number(moto?.meta?.tankLiters) > 0 ? insights.avgKmPerL * Number(moto.meta.tankLiters) : null;
     $fuelPanelStats.innerHTML = [
       { label:'Cargas 30 dias', value: String(insights.loads30 || 0) },
       { label:'Litros 30 dias', value: insights.liters30 ? `${insights.liters30.toFixed(1)} L` : '—' },
       { label:'Mejor rendimiento', value: insights.bestKmPerL ? `${insights.bestKmPerL.toFixed(1)} km/L` : '—' },
+      { label:'Autonomia estimada', value: autonomy ? `${Math.round(autonomy)} km/tanque` : 'Agrega capacidad' },
+      { label:'Mejor estacion', value: insights.bestStation ? safeText(insights.bestStation.name) : 'Faltan datos' },
       { label:'Ultima estacion', value: safeText(lastStation) }
     ].map(item => `
       <div class="statPill">
@@ -1466,6 +1726,10 @@
     const today = new Date();
 
     const alerts = [];
+    const fuelTrend = computeFuelInsights(events);
+    if(fuelTrend.efficiencyChange !== null && fuelTrend.efficiencyChange <= -15){
+      alerts.push({level:'pronto',text:`El rendimiento de gasolina bajó ${Math.abs(Math.round(fuelTrend.efficiencyChange))}% frente a cargas anteriores.`});
+    }
 
     const docs = moto.docs || {};
     [
@@ -1530,6 +1794,7 @@ const diff = Number(gk) - Number(currentKm);
     const fuelInsights = computeFuelInsights(events);
     const spendInsights = computeSpendInsights(events);
     const orderStats = computeServiceOrderStats(events);
+    const financeInsights = computeFinanceInsights(events);
 
     if($dashboardTitle){
       $dashboardTitle.textContent = moto?.meta?.name || 'MotoLog';
@@ -1587,7 +1852,13 @@ const diff = Number(gk) - Number(currentKm);
     if($kpiSpendMonth) $kpiSpendMonth.textContent = orderStats.monthTotal ? money(Math.round(orderStats.monthTotal)) : '--';
     if($kpiSpendMonthHint) $kpiSpendMonthHint.textContent = `90 dias ${money(Math.round(orderStats.last90Total || 0)) || '$0'}`;
 
-    renderFuelPanel(events);
+    if($kpiSpendMonth) $kpiSpendMonth.textContent = financeInsights.month ? money(Math.round(financeInsights.month)) : '$0';
+    if($kpiSpendMonthHint) $kpiSpendMonthHint.textContent = moto.meta?.monthlyBudget ? `de ${money(moto.meta.monthlyBudget)} presupuestados` : 'define un presupuesto';
+
+    renderMotoProfile(moto);
+    renderFuelPanel(events, moto);
+    renderFinancePanel(moto, events);
+    renderMaintenancePanel(moto, events);
     renderRecentActivity(events);
     renderAlerts(store);
   }
@@ -1663,6 +1934,7 @@ const diff = Number(gk) - Number(currentKm);
     const e = (moto.events || []).find(x => x.id === eventId);
     const so = e?.maintenance?.serviceOrder;
     if(!$orderDetailModal || !$orderDetailBody || !e || !so) return;
+    openOrderEventId = eventId;
     const items = Array.isArray(so.items) ? so.items : [];
     if($orderDetailSub) $orderDetailSub.textContent = `${e.fecha || ''} · ${fmtKm(e.km)} km`;
     $orderDetailBody.innerHTML = `
@@ -1750,6 +2022,7 @@ const diff = Number(gk) - Number(currentKm);
           <td>${detail}</td>
           <td class="tdActions">
             ${e.maintenance?.mode === 'service_order' ? `<button class="ghost" type="button" data-action="view-order" data-id="${safeText(e.id)}">Ver detalle</button>` : ''}
+            <button class="ghost" type="button" data-action="edit" data-id="${safeText(e.id)}">Editar</button>
             <button class="ghost" type="button" data-action="del" data-id="${safeText(e.id)}">Borrar</button>
           </td>
         </tr>
@@ -1768,6 +2041,10 @@ const diff = Number(gk) - Number(currentKm);
           openOrderDetailModal(id);
           return;
         }
+        if(btn.getAttribute('data-action') === 'edit'){
+          editEvent(id);
+          return;
+        }
         if(!confirm('¿Borrar este evento? Esto no se puede des-borrar.')) return;
 
         const s = loadStore();
@@ -1782,6 +2059,7 @@ const diff = Number(gk) - Number(currentKm);
   }
 
   on($mntModeQuick, 'change', toggleMaintenanceMode);
+  on($btnRecommendedPlan, 'click', installRecommendedPlan);
   on($mntModeOrder, 'change', toggleMaintenanceMode);
   on($btnAddOrderItem, 'click', addServiceOrderItem);
   on($serviceOrderItems, 'input', updateServiceOrderTotal);
@@ -1794,6 +2072,13 @@ const diff = Number(gk) - Number(currentKm);
   });
   on($orderDetailClose, 'click', closeOrderDetailModal);
   on($orderDetailOverlay, 'click', closeOrderDetailModal);
+  on($orderDetailEdit, 'click', () => { if(openOrderEventId){ closeOrderDetailModal(); editEvent(openOrderEventId); } });
+  on($orderDetailAddNote, 'click', () => { if(openOrderEventId){ closeOrderDetailModal(); editEvent(openOrderEventId, true); } });
+  on($btnApplyOrderText, 'click', applyAiOrderText);
+  on($btnCopyOrderPrompt, 'click', async () => {
+    try { await navigator.clipboard.writeText(ORDER_AI_PROMPT); toast('Instrucciones copiadas. Pégalas junto al PDF en tu IA.', 'ok', 2600); }
+    catch { if($orderAiText) { $orderAiText.value = ORDER_AI_PROMPT; $orderAiText.select(); } toast('Copia las instrucciones que dejé seleccionadas.', 'warn', 3200); }
+  });
 
   /* =========================
      Full render
@@ -1840,7 +2125,7 @@ const diff = Number(gk) - Number(currentKm);
     // core
     todayISO, toast, setStatus, debounce,
     activateTabById, initTabs,
-    showFormForType, closeForm, buildEventFromForm, pushEvent,
+    showFormForType, closeForm, buildEventFromForm, pushEvent, editEvent,
     openDocsModal, closeDocsModal, saveDocsFromModal,
     getCurrentKm, fullRender
   };

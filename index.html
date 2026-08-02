@@ -171,12 +171,20 @@
       </section>
 
       <section class="summaryPanel" aria-label="Resumen general">
-        <div class="summaryPanel__main">
-          <p class="summaryEyebrow">Seguimiento real para tu moto</p>
-          <h2 class="summaryTitle" id="dashboardTitle">Todo bajo control</h2>
-          <p class="summaryBody" id="dashboardSubtitle">
-            Guarda, entiende lo que pasa y actua antes de que un pendiente se convierta en gasto grande.
-          </p>
+        <div class="summaryPanel__main motoHero">
+          <div class="motoHero__photoWrap">
+            <img id="dashboardMotoPhoto" class="motoHero__photo hidden" alt="Foto de la moto seleccionada" />
+            <div id="dashboardMotoFallback" class="motoHero__fallback" aria-hidden="true">🏍️</div>
+          </div>
+          <div class="motoHero__content">
+            <p class="summaryEyebrow">Mi moto</p>
+            <h2 class="summaryTitle" id="dashboardTitle">Todo bajo control</h2>
+            <p class="motoHero__meta" id="dashboardMotoMeta">Completa la ficha de tu moto</p>
+            <p class="summaryBody" id="dashboardSubtitle">
+              Guarda, entiende lo que pasa y actua antes de que un pendiente se convierta en gasto grande.
+            </p>
+            <button id="btnEditMotoProfile" class="secondary motoHero__edit" type="button">Editar perfil y foto</button>
+          </div>
         </div>
 
         <aside class="syncCard" aria-label="Estado de sincronizacion">
@@ -262,6 +270,32 @@
         </article>
       </section>
 
+      <section class="insightGrid" aria-label="Costos y mantenimiento">
+        <article class="card featureCard" aria-label="Resumen de gastos">
+          <div class="cardHead">
+            <div>
+              <h2 class="cardTitle">¿Cuánto me cuesta?</h2>
+              <p class="cardSub" id="financePanelBody">Resumen financiero de esta moto.</p>
+            </div>
+            <button id="btnEditBudget" class="ghost" type="button">Definir presupuesto</button>
+          </div>
+          <div class="statStrip" id="financePanelStats"></div>
+          <div class="budgetMeter" id="budgetMeter"></div>
+          <div class="costBreakdown" id="costBreakdown"></div>
+        </article>
+
+        <article class="card featureCard" aria-label="Estado de mantenimiento">
+          <div class="cardHead">
+            <div>
+              <h2 class="cardTitle">Salud y próximos cuidados</h2>
+              <p class="cardSub" id="maintenancePanelBody">Lo que requiere atención primero.</p>
+            </div>
+            <div class="healthScore" id="healthScore">—</div>
+          </div>
+          <div class="maintenanceList" id="maintenanceList"></div>
+        </article>
+      </section>
+
       <!-- Alertas -->
       <section class="card" aria-label="Alertas">
         <div class="cardHead">
@@ -291,7 +325,7 @@
 
         <!-- Tipo -->
         <div class="actions" role="group" aria-label="Tipo de registro">
-          <button type="button" data-type="mantenimiento">Mantenimiento</button>
+          <button type="button" data-type="mantenimiento">+ Reporte rápido</button>
           <button type="button" data-type="gasolina">Gasolina</button>
           <button type="button" data-type="repuesto">Repuesto</button>
           <button type="button" data-type="sintoma">Síntoma</button>
@@ -358,6 +392,19 @@
 
               <div id="serviceOrderFields" class="serviceOrderFields" hidden>
                 <h3 class="subTitle">Orden de servicio</h3>
+                <section class="aiImport" aria-label="Importar orden con ayuda de IA">
+                  <div>
+                    <strong>Traer orden con IA</strong>
+                    <p>Pídele a una IA que lea el PDF, pega aquí su respuesta y revisa antes de guardar.</p>
+                  </div>
+                  <div class="aiImport__actions">
+                    <button id="btnCopyOrderPrompt" class="ghost" type="button">Copiar instrucciones</button>
+                    <button id="btnApplyOrderText" class="secondary" type="button">Aplicar texto</button>
+                  </div>
+                  <label for="orderAiText" class="sr-only">Respuesta de la IA</label>
+                  <textarea id="orderAiText" rows="5" placeholder='Pega el JSON que te dio la IA. Ejemplo: {"orden":"1329","fecha":"2026-07-15", ...}'></textarea>
+                  <p class="help">No sube el PDF ni datos a MotoLog: tú controlas qué texto pegas y qué se guarda.</p>
+                </section>
                 <div class="formGrid">
                   <label for="mntOrderNumber">Numero de orden</label>
                   <input id="mntOrderNumber" type="text" placeholder="Ej: OS-1024" />
@@ -442,6 +489,10 @@
         <div class="toolbar">
           <button id="btnAddReminder" type="button" aria-haspopup="dialog" aria-controls="reminderModal">＋ Nuevo recordatorio</button>
           <span class="help">Tip: pon nombre + fecha o km. Sin eso, solo es ansiedad con estilo.</span>
+        </div>
+
+        <div class="toolbar">
+          <button id="btnRecommendedPlan" class="secondary" type="button">Cargar plan motero</button>
         </div>
 
         <div class="tableWrap" role="region" aria-label="Listado de recordatorios" tabindex="0">
@@ -623,6 +674,47 @@
     </div>
   </section>
 
+  <div class="overlay hidden" id="motoProfileOverlay" aria-hidden="true"></div>
+  <section class="modal hidden" id="motoProfileModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="motoProfileTitle">
+    <div class="modalCard modalCard--profile" role="document">
+      <div class="modalHead">
+        <div>
+          <h3 class="modalTitle" id="motoProfileTitle">Perfil de la moto</h3>
+          <p class="modalSub">Foto, datos técnicos y presupuesto.</p>
+        </div>
+        <button class="iconBtn" id="motoProfileClose" type="button" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="modalBody">
+        <div class="profilePhotoEditor">
+          <img id="motoProfilePreview" class="profilePhotoEditor__preview hidden" alt="Vista previa de la moto" />
+          <div id="motoProfileFallback" class="profilePhotoEditor__fallback" aria-hidden="true">🏍️</div>
+          <div>
+            <label class="buttonLike" for="motoProfilePhoto">Elegir foto</label>
+            <input id="motoProfilePhoto" type="file" accept="image/*" hidden />
+            <button id="motoProfileRemovePhoto" class="ghost" type="button">Quitar foto</button>
+            <p class="help">La foto se comprime para ahorrar espacio y sincronizar rápido.</p>
+          </div>
+        </div>
+        <div class="formGrid profileFormGrid">
+          <label for="profileName">Nombre</label><input id="profileName" type="text" placeholder="Ej: Apache viajera" />
+          <label for="profilePlate">Placa</label><input id="profilePlate" type="text" placeholder="Ej: ODT95E" />
+          <label for="profileBrand">Marca</label><input id="profileBrand" type="text" placeholder="Ej: TVS" />
+          <label for="profileModel">Línea / modelo</label><input id="profileModel" type="text" placeholder="Ej: Apache RTR 200" />
+          <label for="profileYear">Año</label><input id="profileYear" type="number" inputmode="numeric" min="1900" max="2100" />
+          <label for="profileCc">Cilindraje</label><input id="profileCc" type="number" inputmode="numeric" min="0" placeholder="200" />
+          <label for="profileTank">Tanque (litros)</label><input id="profileTank" type="number" inputmode="decimal" min="0" step="0.1" />
+          <label for="profileOil">Aceite recomendado</label><input id="profileOil" type="text" placeholder="Ej: 10W40, 1.2 L" />
+          <label for="profileTires">Presión de llantas</label><input id="profileTires" type="text" placeholder="Ej: 27 PSI / 32 PSI" />
+          <label for="profileBudget">Presupuesto mensual</label><input id="profileBudget" type="number" inputmode="numeric" min="0" placeholder="Ej: 250000" />
+        </div>
+      </div>
+      <div class="modalActions">
+        <button id="motoProfileSave" type="button">Guardar perfil</button>
+        <button id="motoProfileCancel" class="secondary" type="button">Cancelar</button>
+      </div>
+    </div>
+  </section>
+
   <!-- =========================
        ✅ MODAL: ELIMINAR MOTO (confirmación)
   ========================== -->
@@ -740,6 +832,10 @@
       <button class="iconBtn" id="orderDetailClose" type="button" aria-label="Cerrar">✕</button>
     </div>
     <div class="modalBody" id="orderDetailBody"></div>
+    <div class="modalActions">
+      <button id="orderDetailEdit" type="button">Editar reporte</button>
+      <button id="orderDetailAddNote" class="secondary" type="button">Agregar nota</button>
+    </div>
   </section>
 
   <!-- =========================
