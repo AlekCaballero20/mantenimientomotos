@@ -1548,3 +1548,102 @@ kbd{
   .modal{ display:none !important; }
   body{ background:#fff !important; }
 }
+/* Garaje y agenda */
+:root{
+  --mozart:#245345;
+  --bach:#182622;
+  --brahms:#945018;
+  --ink:#192923;
+  --muted:#52645b;
+  --bg-0:#efefe8;
+  --card-2:#f7f8f1;
+  --bg-grad-1:radial-gradient(900px 460px at 18% 0%, #dde8d9, transparent 70%);
+  --bg-grad-2:none;
+  --ring:0 0 0 4px #a5c7b6;
+  --shadow-soft:0 5px 18px #1826220b;
+}
+.topbar{background:#182622;color:#f7f8f1}
+.topbar .brand__name{color:#f6f9ef}
+.topbar .pill{color:#182622}
+.topbar select,.topbar .iconBtn{color:#182622;background:#f7f8f1}
+#tabDashboard.is-active{display:grid;gap:16px}
+.summaryPanel{margin:0;grid-template-columns:minmax(0,2.4fr) minmax(235px,1fr)}
+.summaryPanel .motoHero{
+  color:#f6f9ef;
+  background:radial-gradient(ellipse at 0% 0%, #345b4b, transparent 75%),#182622;
+  border-color:#182622;
+}
+.motoHero .summaryEyebrow,.motoHero .summaryBody,.motoHero .motoHero__meta{color:#d0dfd1}
+.motoHero .summaryTitle{color:#fff;font-size:clamp(27px,4vw,48px);letter-spacing:-.045em}
+.motoHero .motoHero__photoWrap{background:#243b32;border-color:#5e7c6c}
+.motoHero .motoHero__edit{background:#dcf49e;color:#192923;border-color:#dcf49e}
+.tab.is-active,.tab.is-active:hover{background:#245345;color:white;border-color:#245345}
+.cardHead--split,.reminderSetup{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.reminderSetup[hidden]{display:none}
+.reminderSetup:not([hidden]),.agendaDocuments{margin-bottom:14px}
+.reminderSetup button{flex-shrink:0}
+.garageDue{list-style:none;padding:0;margin:0;display:grid;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.garageDue .garageDue__button{
+  display:grid;text-align:left;width:100%;gap:4px;height:100%;padding:11px 12px;
+  border:1px solid #dbe4dc;border-left:4px solid #568271;border-radius:12px;
+  color:#182622;background:#f5f8f2;box-shadow:none;white-space:normal;
+}
+.garageDue .garageDue__button[data-status="pronto"]{background:#fff4dd;border-left-color:#c77721}
+.garageDue .garageDue__button:is([data-status="vencido"],[data-status="hoy"]){background:#fff0eb;border-left-color:#bb4a39}
+.garageDue .garageDue__button[data-status="sin"]{background:#f5f4ef;border-left-color:#829087}
+.garageDue__button span,.garageDue__button small,.reminderNote{color:#52645b;font-size:.8rem}
+.reminderNote{display:block;margin-top:3px;white-space:normal}
+.is-android .syncCard,.is-android #authButton,.is-android #appMode{display:none}
+.is-android .summaryPanel{grid-template-columns:1fr}
+@media(max-width:860px){.summaryPanel{grid-template-columns:1fr}}
+@media(max-width:600px){
+  .garageDue{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .reminderSetup{align-items:flex-start;flex-direction:column}
+  .garageDue__button strong{overflow-wrap:anywhere}
+  .tabs{display:block;overflow:visible}
+  .tabs [role="tablist"]{gap:4px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+  .tab{padding:8px 1px;font-size:clamp(10px,2.68vw,14px);border-radius:10px}
+}
+
+.garageDue .garageDue__button{justify-items:start;align-content:start}
+.garageAgenda .qaBtn{flex:none;white-space:nowrap}
+.fab{background:#dcf49e;border-color:#8ca868;color:#182622}
+@media(max-width:520px){
+  .is-android .topbar__right{display:flex;flex-wrap:nowrap;gap:6px}
+  .is-android #motoSelect{flex:1;width:auto;max-width:none}
+  .is-android .topbar__right .iconBtn{flex:none}
+}
+.skip-link:not(:focus){clip-path:inset(50%)}
+
+.expiryPanel{
+  padding:clamp(16px,3vw,28px);
+  color:#f6f9ef;
+  background:#213c32;
+  border-radius:20px;
+  scroll-margin-top:110px;
+}
+.expiryPanel[data-tone="critical"]{background:#572b26}
+.expiryPanel[data-tone="soon"]{background:#503819}
+.expiryPanel__header{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:12px;
+}
+.expiryPanel h2{
+  margin:0;
+  font-size:clamp(22px,4vw,34px);
+  line-height:1.1;
+  letter-spacing:-.035em;
+}
+.expiryPanel p{margin:6px 0 0;color:#fff}
+.expiryPanel .garageDue:not(:empty){margin-top:16px}
+.expiryPanel .garageDue__button{min-height:86px}
+.expiryPanel .garageDue__button:is([data-status="vencido"],[data-status="hoy"]) span{color:#922c22;font-weight:800}
+.expiryPanel .expiryPanel__setup{margin-top:16px;font-size:.84rem;color:#f8eee3}
+.reviewReply { white-space: pre-wrap; }
+#historyPdfPreview details { padding: .45rem 0; }
+#historyPdfPreview summary { cursor: pointer; }
+#historyPdfPreview button { margin-top: .6rem; }
+[data-maintenance-review] li + li { margin-top: .45rem; }

@@ -284,14 +284,19 @@
       .trim();
   }
 
-  function todayISO(){ return new Date().toISOString().slice(0,10); }
+  function localISO(date){
+    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+    return local.toISOString().slice(0,10);
+  }
+
+  function todayISO(){ return localISO(new Date()); }
 
   function ensureMotoShape(m, keyFallback=null){
     if(!m || typeof m !== 'object') return null;
 
     if(!Array.isArray(m.events)) m.events = [];
     if(!m.docs) m.docs = { soat:null, rtm:null, imp:null };
-    if(!Array.isArray(m.reminders) || !m.reminders.length){
+    if(!Array.isArray(m.reminders)){
       m.reminders = clone(defaultStore().motos.apache200.reminders);
     }
 
@@ -323,7 +328,7 @@
         fecha: e.fecha || todayISO(),
         km: isFinite(Number(e.km)) ? Number(e.km) : (Number(e.km) || 0),
         descripcion: (e.descripcion ?? '').toString(),
-        costo: (e.costo === '' || e.costo === undefined) ? null : (isFinite(Number(e.costo)) ? Number(e.costo) : null),
+        costo: (e.costo === '' || e.costo == null) ? null : (isFinite(Number(e.costo)) ? Number(e.costo) : null),
         created_at: e.created_at || new Date().toISOString()
       }));
 
@@ -553,8 +558,8 @@
   }
 
   function daysBetween(a, b){
-    const ms = 24*60*60*1000;
-    return Math.round((b.getTime() - a.getTime())/ms);
+    const midnight = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+    return (midnight(b) - midnight(a)) / 86400000;
   }
 
   function money(n){
@@ -569,7 +574,7 @@
   }
 
   function safeText(s){
-    return (s ?? '').toString().replace(/[<>&]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]));
+    return (s ?? '').toString().replace(/[<>&"']/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c]));
   }
 
   function humanType(t){
@@ -577,7 +582,8 @@
       gasolina:'Gasolina',
       mantenimiento:'Mantenimiento',
       repuesto:'Repuesto',
-      sintoma:'Síntoma'
+      sintoma:'Síntoma',
+      odometro:'Kilometraje'
     }[t] || t || 'Evento');
   }
 
@@ -661,6 +667,8 @@
   }
 
   function resetServiceOrderForm(){
+    const status = qs('#mntOrderStatus');
+    if(status) status.value = '';
     if($mntModeQuick) $mntModeQuick.checked = true;
     if($mntModeOrder) $mntModeOrder.checked = false;
     [$mntOrderNumber,$mntTechnician,$mntWarrantyDays,$mntWarrantyUntil,$mntSupportName,$mntSupportUrl,$mntCustomerNotes,$mntTechnicianNotes,$mntPersonalNotes].forEach(el => { if(el) el.value = ''; });
@@ -766,6 +774,11 @@
     }
     if(formSection) setHidden(formSection, false);
 
+    if($costo){
+      $costo.hidden = type === 'odometro';
+      const label = qs('label[for="costo"]');
+      if(label) label.hidden = $costo.hidden;
+    }
     if(subGasolina)      subGasolina.hidden      = (type !== 'gasolina');
     if(subMantenimiento) subMantenimiento.hidden = (type !== 'mantenimiento');
     if(subRepuesto || repForm) (subRepuesto || repForm).hidden = (type !== 'repuesto');
@@ -850,23 +863,25 @@
         gasolina: 'Tanqueo',
         mantenimiento: 'Mantenimiento',
         repuesto: 'Repuesto',
-        sintoma: 'Sintoma'
+        sintoma: 'Síntoma',
+        odometro: 'Actualización del odómetro'
       })[currentType] || '';
     }
 
     if(!currentType) return { error:'Selecciona un tipo de evento.' };
     if(!fecha) return { error:'La fecha es obligatoria.' };
-    if(!isFinite(km) || km <= 0) return { error:'El kilometraje debe ser un número mayor a 0.' };
+    const existing = editingEventId ? (getMoto(loadStore()).events || []).find(e => e.id === editingEventId) : null;
+    const unknownImportedKm = kmRaw === '' && existing?.maintenance?.serviceOrder?.sourcePlate && !existing.km;
+    if((!isFinite(km) || km <= 0) && !unknownImportedKm) return { error:'El kilometraje debe ser un número mayor a 0.' };
     if(!descripcion) return { error:'La descripción es obligatoria.' };
 
-    const existing = editingEventId ? (getMoto(loadStore()).events || []).find(e => e.id === editingEventId) : null;
     const base = {
       id: existing?.id || uid(),
       tipo: currentType,
       fecha,
       km,
       descripcion,
-      costo,
+      costo: currentType === 'odometro' ? null : costo,
       created_at: existing?.created_at || new Date().toISOString(),
       updated_at: existing ? new Date().toISOString() : undefined
     };
@@ -921,13 +936,18 @@
         const orderItems = readServiceOrderItems();
         const orderTotal = orderItems.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
         if(!orderItems.length) return { error:'Agrega al menos un item a la orden de servicio.' };
-        if(costoVal === '') base.costo = orderTotal || null;
-        else base.costo = costo;
+        const previousOrder = existing?.maintenance?.serviceOrder;
+        const status = qs('#mntOrderStatus')?.value || '';
+        const total = previousOrder?.sourcePlate && orderTotal === previousOrder.items.reduce((sum, item) => sum + item.total, 0)
+          ? previousOrder.total : orderTotal;
+        base.costo = status === 'Pendiente' || status === 'En-Proceso' ? null : costoVal === '' ? total || null : costo;
         base.maintenance.tecnico = $mntTechnician ? $mntTechnician.value.trim() : '';
         base.maintenance.orderNumber = $mntOrderNumber ? $mntOrderNumber.value.trim() : '';
         base.maintenance.serviceOrder = {
+          ...previousOrder,
+          status,
           items: orderItems,
-          total: orderTotal,
+          total,
           customerNotes: $mntCustomerNotes ? $mntCustomerNotes.value.trim() : '',
           technicianNotes: $mntTechnicianNotes ? $mntTechnicianNotes.value.trim() : '',
           personalNotes: $mntPersonalNotes ? $mntPersonalNotes.value.trim() : '',
@@ -1066,6 +1086,8 @@
         if($mntModeOrder) $mntModeOrder.checked = true;
         toggleMaintenanceMode();
         const so = m.serviceOrder || {};
+        const status = qs('#mntOrderStatus');
+        if(status) status.value = so.status || '';
         if($mntOrderNumber) $mntOrderNumber.value = m.orderNumber || '';
         if($mntTechnician) $mntTechnician.value = m.tecnico || '';
         if($mntWarrantyDays) $mntWarrantyDays.value = so.warrantyDays ?? '';
@@ -1094,17 +1116,24 @@
   function computeReminderNext(r, currentKm, today){
     const out = { next_km:null, next_date:null, status:'ok', due_in_km:null, due_in_days:null };
 
-    if(r.every_km && isFinite(currentKm)){
+    if(Number.isFinite(r.due_km)){
+      out.next_km = r.due_km;
+      if(currentKm !== null) out.due_in_km = r.due_km - currentKm;
+    } else if(r.every_km && Number.isFinite(currentKm) && r.last_km != null){
       const base = (r.last_km ?? currentKm);
       out.next_km = base + r.every_km;
       out.due_in_km = out.next_km - currentKm;
     }
 
-    if(r.every_days){
-      const baseDate = parseISO(r.last_date) || today;
+    const fixedDate = parseISO(r.due_date);
+    const baseDate = parseISO(r.last_date);
+    if(fixedDate){
+      out.next_date = r.due_date;
+      out.due_in_days = daysBetween(today, fixedDate);
+    } else if(r.every_days && baseDate){
       const nextDate = new Date(baseDate.getTime());
       nextDate.setDate(nextDate.getDate() + r.every_days);
-      out.next_date = nextDate.toISOString().slice(0,10);
+      out.next_date = localISO(nextDate);
       out.due_in_days = daysBetween(today, nextDate);
     }
 
@@ -1123,7 +1152,8 @@
       else if(out.due_in_days <= soonDays) isSoon = true;
     }
 
-    out.status = isOver ? 'vencido' : (isSoon ? 'pronto' : 'ok');
+    out.status = isOver ? 'vencido' : isSoon ? 'pronto' :
+      out.next_date || out.next_km !== null ? 'ok' : 'sin';
     return out;
   }
 
@@ -1181,7 +1211,7 @@
     }
 
     const rows = moto.reminders.map(r=>{
-      const calc = computeReminderNext(r, currentKm ?? 0, today);
+      const calc = computeReminderNext(r, currentKm, today);
       let venceTxt = '—';
       if(calc.next_date && calc.next_km){
         const kmUrg = (calc.due_in_km ?? 999999);
@@ -1196,7 +1226,7 @@
       const label =
         calc.status === 'vencido' ? 'VENCIDO' :
         calc.status === 'pronto'  ? 'PRONTO'  :
-        'OK';
+        calc.status === 'sin' ? 'SIN BASE' : 'OK';
 
       return { r, calc, venceTxt, label };
     });
@@ -1219,11 +1249,12 @@
       return `
         <tr>
           <td>${statusChip(calc.status, label)}</td>
-          <td>${safeText(r.name || '')}</td>
+          <td>${safeText(r.name || '')}${r.desc ? `<small class="reminderNote">${safeText(r.desc)}</small>` : ''}</td>
           <td>${safeText(venceTxt)}</td>
           <td>${safeText(kmInfo)}</td>
           <td class="tdActions">
-            <button class="ghost" type="button" data-rem-id="${safeText(r.id)}" data-action="mark">Marcar</button>
+            ${r.due_date || Number.isFinite(r.due_km) ? `<button class="ghost" type="button" data-action="edit-reminder" data-rem-id="${safeText(r.id)}">Editar</button>` : ''}
+            <button class="ghost" type="button" data-rem-id="${safeText(r.id)}" data-action="mark">${r.due_date || Number.isFinite(r.due_km) ? "Completar" : "Registrar hecho"}</button>
           </td>
         </tr>
       `;
@@ -1246,10 +1277,15 @@
       if(!r) return;
 
       const kmNow = getCurrentKm(m.events) ?? null;
-      r.last_km = kmNow;
-      r.last_date = todayISO();
+      if(r.due_date || Number.isFinite(r.due_km)){
+        if(!confirm(`¿Completar «${r.name}»?`)) return;
+        m.reminders = m.reminders.filter(item => item !== r);
+      } else {
+        r.last_km = kmNow;
+        r.last_date = todayISO();
+      }
 
-      saveStore(s);
+      if(!saveStore(s)) return;
       toast('Recordatorio marcado ✅', 'ok', 1500);
       fullRender();
     });
@@ -1355,8 +1391,11 @@
   ========================= */
   function getCurrentKm(events){
     if(!events || !events.length) return null;
-    const last = events[events.length - 1];
-    return isFinite(Number(last.km)) ? Number(last.km) : null;
+    for(let index = events.length - 1; index >= 0; index--){
+      const km = Number(events[index].km);
+      if(Number.isFinite(km) && km > 0) return km;
+    }
+    return null;
   }
 
   function renderFuelPerf(events){
@@ -1562,7 +1601,7 @@
     const parts = [];
     if(calc.due_in_km !== null) parts.push(calc.due_in_km < 0 ? `pasado ${fmtKm(Math.abs(calc.due_in_km))} km` : `faltan ${fmtKm(calc.due_in_km)} km`);
     if(calc.due_in_days !== null) parts.push(calc.due_in_days < 0 ? `pasado ${Math.abs(calc.due_in_days)} días` : `faltan ${calc.due_in_days} días`);
-    return parts.join(' · ') || 'Sin ciclo definido';
+    return parts.join(' · ') || 'Registra la última revisión para calcular el ciclo';
   }
 
   function renderMaintenancePanel(moto, events){
@@ -1580,7 +1619,7 @@
     $healthScore.textContent = `${score}%`;
     $healthScore.dataset.tone = tone;
     if($maintenancePanelBody) $maintenancePanelBody.textContent = overdue ? `${overdue} cuidado${overdue===1?'':'s'} vencido${overdue===1?'':'s'}. Atiéndelo primero.` : soon ? `${soon} cuidado${soon===1?'':'s'} próximo${soon===1?'':'s'}.` : 'Los ciclos configurados están al día.';
-    $maintenanceList.innerHTML = rows.length ? rows.slice(0,5).map(({r,calc}) => `<div class="maintenanceItem" data-status="${calc.status}"><i class="maintenanceItem__dot"></i><div><strong>${safeText(r.name)}</strong><span>${safeText(maintenanceDueText(calc))}</span></div><div class="maintenanceItem__state">${calc.status === 'vencido' ? 'Vencido' : calc.status === 'pronto' ? 'Próximo' : 'Al día'}</div></div>`).join('') : `<div class="emptyState">Agrega ciclos de mantenimiento para recibir recomendaciones.</div>`;
+    $maintenanceList.innerHTML = rows.length ? rows.slice(0,5).map(({r,calc}) => `<div class="maintenanceItem" data-status="${calc.status}"><i class="maintenanceItem__dot"></i><div><strong>${safeText(r.name)}</strong><span>${safeText(maintenanceDueText(calc))}</span></div><div class="maintenanceItem__state">${calc.status === 'vencido' ? 'Vencido' : calc.status === 'pronto' ? 'Próximo' : calc.status === 'sin' ? 'Sin base' : 'Al día'}</div></div>`).join('') : `<div class="emptyState">Agrega ciclos de mantenimiento para recibir recomendaciones.</div>`;
   }
 
   function computeServiceOrderStats(events){
@@ -1743,7 +1782,7 @@
     });
 
     (moto.reminders || []).forEach(r=>{
-      const calc = computeReminderNext(r, currentKm ?? 0, today);
+      const calc = computeReminderNext(r, currentKm, today);
       if(calc.status === 'vencido'){
         alerts.push({ level:'vencido', text:`${r.name} vencido.` });
       } else if(calc.status === 'pronto'){
@@ -1803,7 +1842,7 @@ const diff = Number(gk) - Number(currentKm);
     if($dashboardSubtitle){
       if(events.length){
         const lastDashEvent = events[events.length - 1];
-        $dashboardSubtitle.textContent = `${events.length} registros cargados. Ultimo movimiento: ${humanType(lastDashEvent.tipo)} el ${lastDashEvent.fecha} en ${fmtKm(lastDashEvent.km)} km.`;
+        $dashboardSubtitle.textContent = `${events.length} ${events.length === 1 ? 'registro' : 'registros'}. Ultimo movimiento: ${humanType(lastDashEvent.tipo)} el ${lastDashEvent.fecha} en ${fmtKm(lastDashEvent.km)} km.`;
       } else {
         $dashboardSubtitle.textContent = 'Aun no hay historial. Empieza por gasolina, mantenimiento o un sintoma y el panel te ira mostrando patrones.';
       }
@@ -1823,7 +1862,7 @@ const diff = Number(gk) - Number(currentKm);
 
     if($kpiReminders){
       const today = new Date();
-      const rows = (moto.reminders || []).map(r => computeReminderNext(r, currentKm ?? 0, today));
+      const rows = (moto.reminders || []).map(r => computeReminderNext(r, currentKm, today));
       const active = rows.filter(x => x.status === 'vencido' || x.status === 'pronto').length;
       $kpiReminders.textContent = String(active);
     }
@@ -1883,7 +1922,7 @@ const diff = Number(gk) - Number(currentKm);
         return `
           <div class="orderSummary">
             <strong>${safeText(e.maintenance.taller || 'Orden de servicio')}</strong>
-            <span>Orden ${safeText(e.maintenance.orderNumber || 'sin numero')} · ${items.length} items · ${money(so.total || e.costo || 0)}</span>
+            <span>Orden ${safeText(e.maintenance.orderNumber || 'sin numero')} · ${safeText(so.status?.replace('-', ' ') || 'Sin confirmar')} · ${items.length} ítems · ${money(so.total ?? e.costo ?? 0) || '$0'}</span>
             <span>Sistemas: ${safeText(systems.join(', ') || 'general')}</span>
           </div>
         `;
@@ -1932,18 +1971,20 @@ const diff = Number(gk) - Number(currentKm);
     const store = loadStore();
     const moto = getMoto(store);
     const e = (moto.events || []).find(x => x.id === eventId);
-    const so = e?.maintenance?.serviceOrder;
-    if(!$orderDetailModal || !$orderDetailBody || !e || !so) return;
+    if(!$orderDetailModal || !$orderDetailBody || !e) return;
+    const so = e.maintenance?.serviceOrder || {};
     openOrderEventId = eventId;
     const items = Array.isArray(so.items) ? so.items : [];
-    if($orderDetailSub) $orderDetailSub.textContent = `${e.fecha || ''} · ${fmtKm(e.km)} km`;
+    if($orderDetailSub) $orderDetailSub.textContent = `${e.fecha || ''} · ${e.km ? fmtKm(e.km) + ' km' : 'Kilometraje sin registrar'}`;
+    if($orderDetailAddNote) $orderDetailAddNote.hidden = !e.maintenance?.serviceOrder;
     $orderDetailBody.innerHTML = `
       <div class="detailGrid">
         <div><strong>Taller</strong><span>${safeText(e.maintenance.taller || '—')}</span></div>
         <div><strong>Tecnico</strong><span>${safeText(e.maintenance.tecnico || '—')}</span></div>
         <div><strong>Orden</strong><span>${safeText(e.maintenance.orderNumber || '—')}</span></div>
         <div><strong>Tipo</strong><span>${safeText(e.maintenance.tipo || '—')}</span></div>
-        <div><strong>Total</strong><span>${money(so.total || e.costo || 0)}</span></div>
+        <div><strong>Estado</strong><span>${safeText(so.status?.replace('-', ' ') || 'Sin confirmar')}</span></div>
+        <div><strong>Total de la orden</strong><span>${money(so.total ?? e.costo ?? 0) || '$0'}</span></div>
         <div><strong>Garantia</strong><span>${so.warrantyDays ? `${safeText(so.warrantyDays)} dias` : '—'}${so.warrantyUntil ? ` · hasta ${safeText(so.warrantyUntil)}` : ''}</span></div>
       </div>
       <div class="tableWrap">
@@ -1965,11 +2006,15 @@ const diff = Number(gk) - Number(currentKm);
       </div>
       <div class="detailNotes">
         <p><strong>Cliente:</strong> ${safeText(so.customerNotes || '—')}</p>
-        <p><strong>Tecnico:</strong> ${safeText(so.technicianNotes || '—')}</p>
+        <p><strong>Concepto técnico:</strong> ${safeText(so.technicianNotes || e.descripcion || '—')}</p>
         <p><strong>Notas personales:</strong> ${safeText(so.personalNotes || '—')}</p>
         <p><strong>Soporte:</strong> ${so.supportUrl ? `<a href="${safeText(so.supportUrl)}" target="_blank" rel="noopener">${safeText(so.supportName || so.supportUrl)}</a>` : safeText(so.supportName || '—')}</p>
       </div>
+      <section class="aiImport" data-maintenance-review></section>
     `;
+    window.dispatchEvent(new CustomEvent('motolog:order-detail', {
+      detail: { event: e, history: moto.events, container: qs('[data-maintenance-review]', $orderDetailBody) }
+    }));
     if($orderDetailOverlay) $orderDetailOverlay.classList.remove('hidden');
     $orderDetailModal.classList.remove('hidden');
     $orderDetailModal.setAttribute('aria-hidden','false');
@@ -1994,6 +2039,9 @@ const diff = Number(gk) - Number(currentKm);
           e.fecha, e.tipo, e.km, e.descripcion, e.costo,
           e.fuel?.estacion,
           e.maintenance?.taller,
+          e.maintenance?.orderNumber, e.maintenance?.serviceOrder?.status,
+          e.maintenance?.serviceOrder?.technicianNotes,
+          ...(e.maintenance?.serviceOrder?.items || []).map(item => `${item.referencia} ${item.nombre}`),
           e.part?.nombre, e.part?.marca, e.part?.ref, e.part?.categoria,
           e.symptom?.categoria, e.symptom?.severidad
         ].map(x => (x ?? '').toString().toLowerCase()).join(' | ');
@@ -2017,11 +2065,11 @@ const diff = Number(gk) - Number(currentKm);
         <tr>
           <td>${safeText(e.fecha)}</td>
           <td>${safeText(humanType(e.tipo))}</td>
-          <td>${fmtKm(e.km)}</td>
+          <td>${e.km ? fmtKm(e.km) : '—'}</td>
           <td>${e.costo ? money(e.costo) : ''}</td>
           <td>${detail}</td>
           <td class="tdActions">
-            ${e.maintenance?.mode === 'service_order' ? `<button class="ghost" type="button" data-action="view-order" data-id="${safeText(e.id)}">Ver detalle</button>` : ''}
+            ${e.tipo === 'mantenimiento' ? `<button class="ghost" type="button" data-action="view-order" data-id="${safeText(e.id)}">Ver y analizar</button>` : ''}
             <button class="ghost" type="button" data-action="edit" data-id="${safeText(e.id)}">Editar</button>
             <button class="ghost" type="button" data-action="del" data-id="${safeText(e.id)}">Borrar</button>
           </td>
@@ -2089,6 +2137,7 @@ const diff = Number(gk) - Number(currentKm);
     renderDocs(store);
     renderReminders(store);
     renderHistory(store);
+    window.dispatchEvent(new CustomEvent("motolog:render", { detail: store }));
   }
 
   /* =========================
@@ -2127,7 +2176,7 @@ const diff = Number(gk) - Number(currentKm);
     activateTabById, initTabs,
     showFormForType, closeForm, buildEventFromForm, pushEvent, editEvent,
     openDocsModal, closeDocsModal, saveDocsFromModal,
-    getCurrentKm, fullRender
+    getCurrentKm, computeReminderNext, docStatus, fullRender
   };
 
 })();

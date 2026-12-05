@@ -9,7 +9,7 @@
   <meta name="description" content="MotoLog: controla mantenimientos, gasolina, repuestos, síntomas, documentos y recordatorios de tus motos. Todo local, rápido y privado." />
 
   <!-- Tema -->
-  <meta name="theme-color" content="#0C41C4" />
+  <meta name="theme-color" content="#182622" />
   <meta name="color-scheme" content="light" />
   <meta name="format-detection" content="telephone=no,date=no,address=no,email=no" />
 
@@ -98,7 +98,7 @@
           aria-controls="tabDashboard"
           aria-selected="true"
           aria-current="page"
-        >Dashboard</button>
+        >Garaje</button>
 
         <button
           class="tab"
@@ -118,7 +118,7 @@
           data-tab="tabRecordatorios"
           aria-controls="tabRecordatorios"
           aria-selected="false"
-        >Recordatorios</button>
+        >Agenda</button>
 
         <button
           class="tab"
@@ -153,23 +153,17 @@
       aria-labelledby="tabBtnDashboard"
       tabindex="0"
     >
-      <!-- Acciones rápidas -->
-      <section class="card" aria-label="Acciones rápidas">
-        <div class="cardHead">
-          <h2 class="cardTitle">Acciones rápidas</h2>
-          <p class="cardSub">Lo básico, sin drama.</p>
+      <section class="expiryPanel" aria-labelledby="expiryTitle">
+        <div class="expiryPanel__header">
+          <div>
+            <h2 id="expiryTitle">Vencimientos del garaje</h2>
+            <p id="expirySummary" role="status"></p>
+          </div>
+          <button class="secondary" type="button" data-go="tabRecordatorios">Ver agenda</button>
         </div>
-
-        <div class="quickActions">
-          <button class="qaBtn" type="button" data-go="tabRegistrar" data-type="mantenimiento">＋ Mantenimiento</button>
-          <button class="qaBtn" type="button" data-go="tabRegistrar" data-type="gasolina">⛽ Gasolina</button>
-          <button class="qaBtn" type="button" data-go="tabRegistrar" data-type="repuesto">🧰 Repuesto</button>
-          <button class="qaBtn" type="button" data-go="tabRegistrar" data-type="sintoma">🩺 Síntoma</button>
-          <button class="qaBtn" type="button" data-go="tabRecordatorios">⏰ Recordatorio</button>
-          <button class="qaBtn" type="button" data-go="tabDocumentos">📄 Documentos</button>
-        </div>
+        <ul class="garageDue" id="urgentDue"></ul>
+        <p class="expiryPanel__setup" id="garageNotificationStatus"></p>
       </section>
-
       <section class="summaryPanel" aria-label="Resumen general">
         <div class="summaryPanel__main motoHero">
           <div class="motoHero__photoWrap">
@@ -195,6 +189,30 @@
           <div class="syncCard__user" id="syncUser">Sin sesion</div>
           <p class="syncCard__body" id="syncMessage">Tus cambios quedan guardados en este dispositivo y se pueden sincronizar con Firebase al entrar.</p>
         </aside>
+      </section>
+
+      <section class="card garageAgenda" aria-labelledby="garageAgendaTitle">
+        <div class="cardHead cardHead--split">
+          <div><h2 class="cardTitle" id="garageAgendaTitle">Agenda de esta moto</h2>
+          <p class="cardSub">Documentos y mantenimiento</p></div>
+          <button class="ghost qaBtn" type="button" data-go="tabDocumentos">Documentos</button>
+        </div>
+        <ul class="garageDue" id="garageDue"></ul>
+      </section>
+      <!-- Acciones rápidas -->
+      <section class="card" aria-label="Acciones rápidas">
+        <div class="cardHead">
+          <h2 class="cardTitle">Acciones rápidas</h2>
+        </div>
+
+        <div class="quickActions">
+          <button class="qaBtn" type="button" data-go="tabRegistrar" data-type="mantenimiento">＋ Mantenimiento</button>
+          <button class="qaBtn" type="button" data-go="tabRegistrar" data-type="gasolina">⛽ Gasolina</button>
+          <button class="qaBtn" type="button" data-go="tabRegistrar" data-type="repuesto">🧰 Repuesto</button>
+          <button class="qaBtn" type="button" data-go="tabRegistrar" data-type="sintoma">🩺 Síntoma</button>
+          <button class="qaBtn" type="button" data-go="tabRegistrar" data-type="odometro">↗ Kilometraje</button>
+          <button class="qaBtn" type="button" data-go="tabDocumentos">📄 Documentos</button>
+        </div>
       </section>
 
       <!-- KPIs -->
@@ -296,14 +314,16 @@
         </article>
       </section>
 
+
       <!-- Alertas -->
       <section class="card" aria-label="Alertas">
         <div class="cardHead">
           <h2 class="cardTitle">Alertas</h2>
-          <p class="cardSub">Vencimientos y pendientes.</p>
+          <p class="cardSub">Avisos de la moto seleccionada.</p>
         </div>
         <ul class="alertsList" id="alertsList"></ul>
       </section>
+
     </section>
 
     <!-- =========================
@@ -329,7 +349,15 @@
           <button type="button" data-type="gasolina">Gasolina</button>
           <button type="button" data-type="repuesto">Repuesto</button>
           <button type="button" data-type="sintoma">Síntoma</button>
+          <button type="button" data-type="odometro">Kilometraje</button>
         </div>
+        <section class="aiImport" aria-labelledby="historyImportTitle">
+          <strong id="historyImportTitle">Importar histórico de órdenes</strong>
+          <p>Selecciona el PDF del taller para revisar las órdenes antes de agregarlas a la moto activa.</p>
+          <input id="historyPdf" type="file" accept=".pdf,application/pdf" aria-labelledby="historyImportTitle" />
+          <p id="historyPdfStatus" role="status"></p>
+          <div id="historyPdfPreview" hidden></div>
+        </section>
 
         <div class="formCoach" id="formCoach" aria-live="polite">
           <div class="formCoach__eyebrow" id="formCoachEyebrow">Empieza por elegir un tipo</div>
@@ -374,6 +402,7 @@
                   <option value="correctivo">Correctivo</option>
                   <option value="revision">Revision</option>
                   <option value="tecnomecanica">Tecnomecanica</option>
+                  <option value="sin_clasificar">Sin clasificar</option>
                 </select>
 
                 <label for="mntTaller">Taller / persona</label>
@@ -408,6 +437,13 @@
                 <div class="formGrid">
                   <label for="mntOrderNumber">Numero de orden</label>
                   <input id="mntOrderNumber" type="text" placeholder="Ej: OS-1024" />
+                  <label for="mntOrderStatus">Estado</label>
+                  <select id="mntOrderStatus">
+                    <option value="">Sin confirmar</option>
+                    <option value="Facturada">Facturada</option>
+                    <option value="Pendiente">Pendiente</option>
+                    <option value="En-Proceso">En proceso</option>
+                  </select>
 
                   <label for="mntTechnician">Tecnico / responsable</label>
                   <input id="mntTechnician" type="text" placeholder="Opcional" />
@@ -480,15 +516,24 @@
       aria-labelledby="tabBtnRecordatorios"
       tabindex="0"
     >
+      <section class="card garageAgenda agendaDocuments">
+        <div class="cardHead"><h2 class="cardTitle">Vencimientos de documentos</h2></div>
+        <ul class="garageDue" id="agendaDocuments"></ul>
+      </section>
+      <section class="card reminderSetup" id="androidReminders">
+        <div><h2 class="cardTitle">Avisos en Android</h2>
+        <p class="cardSub" id="androidReminderStatus" role="status"></p></div>
+        <button type="button" id="androidReminderButton">Activar avisos</button>
+      </section>
       <section class="card">
         <div class="cardHead">
           <h2 class="cardTitle">Recordatorios</h2>
-          <p class="cardSub">Para que no te toque “ay no, se me olvidó”.</p>
+          <p class="cardSub">Programa mantenimiento y revisiones por fecha o kilometraje.</p>
         </div>
 
         <div class="toolbar">
           <button id="btnAddReminder" type="button" aria-haspopup="dialog" aria-controls="reminderModal">＋ Nuevo recordatorio</button>
-          <span class="help">Tip: pon nombre + fecha o km. Sin eso, solo es ansiedad con estilo.</span>
+          <span class="help">Escribe una fecha, un kilometraje objetivo o ambos.</span>
         </div>
 
         <div class="toolbar">
@@ -502,7 +547,7 @@
                 <th>Estado</th>
                 <th>Nombre</th>
                 <th>Vence</th>
-                <th>Km</th>
+                <th>Restante</th>
                 <th>Acciones</th>
               </tr>
             </thead>
@@ -526,7 +571,7 @@
       <section class="card">
         <div class="cardHead">
           <h2 class="cardTitle">Documentos</h2>
-          <p class="cardSub">SOAT, tecno, impuesto. Lo que el Estado ama cobrar.</p>
+          <p class="cardSub">Registra la fecha de vencimiento que figura en cada documento.</p>
         </div>
 
         <div class="grid2">
@@ -614,6 +659,7 @@
             <option value="gasolina">Gasolina</option>
             <option value="repuesto">Repuesto</option>
             <option value="sintoma">Síntoma</option>
+            <option value="odometro">Kilometraje</option>
           </select>
 
           <input id="searchText" type="search" placeholder="Buscar…" aria-label="Buscar en historial" />
@@ -847,26 +893,8 @@
   <script defer src="./app.core.js"></script>
   <script defer src="./app.ui.js"></script>
   <script defer src="./firebase.sync.js"></script>
+  <script defer src="./garage.js"></script>
+  <script type="module" src="./service-orders-ui.js"></script>
 
-  <!-- ✅ Service Worker: con switch anti-cache para depurar -->
-  <script>
-    (function () {
-      if (!('serviceWorker' in navigator)) return;
-
-      try {
-        const qs = new URLSearchParams(location.search);
-        const noSw = qs.get('nosw') === '1' || localStorage.getItem('motolog_nosw') === '1';
-        if (noSw) return;
-
-        window.addEventListener('load', async () => {
-          try {
-            await navigator.serviceWorker.register('./sw.js', { scope: './' });
-          } catch (e) {
-            // silencioso por defecto
-          }
-        });
-      } catch (_) {}
-    })();
-  </script>
 </body>
 </html>

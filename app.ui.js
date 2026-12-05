@@ -270,20 +270,6 @@
     });
   }
 
-  function parseISODate(iso){
-    if(!iso) return null;
-    const d = new Date(`${iso}T00:00:00`);
-    return Number.isFinite(d.getTime()) ? d : null;
-  }
-
-  function daysBetween(a, b){
-    // a y b son Date, devuelve diferencia entera en días (b - a)
-    const ms = 24 * 60 * 60 * 1000;
-    const ua = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
-    const ub = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
-    return Math.round((ub - ua) / ms);
-  }
-
   function ensureEnhancedFields(){
     const gasForm = qs('#subformGasolina');
     const actions = qs('.form-actions', formInner || document);
@@ -571,6 +557,10 @@
      Export / Import
   ========================= */
   function download(filename, text){
+    if(window.MotoLogAndroid){
+      window.MotoLogAndroid.exportBackup(filename, text);
+      return;
+    }
     const a = document.createElement('a');
     a.setAttribute('href', 'data:application/json;charset=utf-8,' + encodeURIComponent(text));
     a.setAttribute('download', filename);
@@ -586,7 +576,7 @@
     const stamp = now.toISOString().slice(0,19).replace(/[:T]/g,'-');
     const filename = `MotoLog-backup-${stamp}.json`;
     download(filename, JSON.stringify(store, null, 2));
-    toast('Backup exportado ✅', 'ok', 1800);
+    if(!window.MotoLogAndroid) toast('Copia exportada', 'ok', 1800);
   }
 
   function doImportFromFile(file){
@@ -601,8 +591,13 @@
     reader.onload = () => {
       try{
         const parsed = JSON.parse(String(reader.result || ''));
+        const currentFormat = parsed?.motos && typeof parsed.motos === 'object'
+          && !Array.isArray(parsed.motos) && Object.keys(parsed.motos).length;
+        const legacyFormat = Array.isArray(parsed?.apache200) || Array.isArray(parsed?.apache180);
+        if(!currentFormat && !legacyFormat) throw new Error('Formato de copia desconocido');
         const store = ensureStoreShape(parsed);
-        saveStore(store);
+        if(!confirm('¿Reemplazar los datos de este dispositivo con los de la copia?')) return;
+        if(!saveStore(store)) return;
         hydrateMotoSelect(store, store.selected_moto);
 
         toast('Backup importado ✅', 'ok', 1800);
@@ -615,6 +610,7 @@
         setStatus('Import inválido', 'bad', 1800);
       }
     };
+    reader.onerror = () => toast('No se pudo leer la copia.', 'bad', 4000);
     reader.readAsText(file);
   }
 
@@ -729,18 +725,20 @@
   /* =========================
      ✅ Modal Recordatorios (crear)
   ========================= */
-  function openReminderModal(){
+  let editingReminder = null;
+
+  function openReminderModal(reminder = null){
     if(!$reminderModal){
       toast('No está el modal de recordatorios en el HTML 😅', 'warn', 2600);
       return;
     }
 
-    // Reset form
-    if($reminderTitle) $reminderTitle.textContent = 'Nuevo recordatorio';
-    if($remName) $remName.value = '';
-    if($remDate) $remDate.value = '';
-    if($remKm)   $remKm.value = '';
-    if($remDesc) $remDesc.value = '';
+    editingReminder = reminder ? { id: reminder.id, moto: getMotoKey(loadStore()) } : null;
+    if($reminderTitle) $reminderTitle.textContent = reminder ? 'Editar recordatorio' : 'Nuevo recordatorio';
+    if($remName) $remName.value = reminder?.name ?? '';
+    if($remDate) $remDate.value = reminder?.due_date ?? '';
+    if($remKm)   $remKm.value = reminder?.due_km ?? '';
+    if($remDesc) $remDesc.value = reminder?.desc ?? '';
 
     if($reminderOverlay) $reminderOverlay.classList.remove('hidden');
     $reminderModal.classList.remove('hidden');
@@ -774,80 +772,42 @@
     }
 
     const store = loadStore();
-    const motoKey = getMotoKey(store);
+    const motoKey = editingReminder?.moto ?? getMotoKey(store);
     const moto = store.motos?.[motoKey];
     if(!moto){
       toast('No encontré la moto actual 😵‍💫', 'bad', 2800);
       return;
     }
 
-    const kmNow = getCurrentKm(moto.events || []) ?? null;
-    const today = new Date();
+    const dueKm = dueKmRaw ? Number(dueKmRaw) : null;
+    if(dueKm !== null && (!Number.isSafeInteger(dueKm) || dueKm < 0)){
+      toast('Escribe un kilometraje entero válido.', 'warn');
+      return;
+    }
 
-    // Construir recordatorio en el formato que el core ya entiende:
-    // - every_km: intervalo desde last_km
-    // - every_days: intervalo desde last_date
-    // - last_km / last_date: base
     const r = {
-      id: (globalThis.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2),
+      id: editingReminder?.id ?? globalThis.crypto?.randomUUID?.() ?? String(Date.now()) + Math.random(),
       name,
-      every_km: null,
-      every_days: null,
-      last_km: kmNow,
-      last_date: todayISO(),
-      desc: desc || '' // extra (core no lo usa aún, pero no estorba)
+      due_date: dueDateISO || null,
+      due_km: dueKm,
+      desc
     };
 
-    // Vence por km: convertir "vence en X km" a (last_km + every_km)
-    if(dueKmRaw){
-      const dueKm = Number(dueKmRaw);
-      if(Number.isFinite(dueKm) && dueKm >= 0){
-        // Si no hay km actual, igual guardamos, pero last_km queda null y el core usará currentKm como base
-        const baseKm = (kmNow ?? dueKm);
-        const diff = dueKm - baseKm;
-
-        if(diff > 0){
-          r.last_km = baseKm;
-          r.every_km = diff;
-        } else {
-          // Ya está vencido: truco para que computeReminderNext marque vencido
-          // base = dueKm, every_km = 1 => next_km = dueKm+1, due_in_km = (dueKm+1) - currentKm (negativo si currentKm >= dueKm+1)
-          r.last_km = dueKm;
-          r.every_km = 1;
-        }
-      } else {
-        toast('El km debe ser un número válido 🤨', 'warn', 2600);
-        setStatus('Km inválido', 'warn', 1800);
-        return;
-      }
-    }
-
-    // Vence por fecha: convertir "vence el YYYY-MM-DD" a last_date + every_days
-    if(dueDateISO){
-      const dueDate = parseISODate(dueDateISO);
-      if(!dueDate){
-        toast('La fecha está rara. Eso no es culpa de la moto 😅', 'warn', 2600);
-        setStatus('Fecha inválida', 'warn', 1800);
-        return;
-      }
-
-      const diffDays = daysBetween(today, dueDate);
-
-      if(diffDays > 0){
-        r.last_date = todayISO();
-        r.every_days = diffDays;
-      } else {
-        // Ya vencido: truco equivalente
-        r.last_date = dueDateISO;
-        r.every_days = 1;
-      }
-    }
-
     moto.reminders = Array.isArray(moto.reminders) ? moto.reminders : [];
-    moto.reminders.push(r);
+    if(editingReminder){
+      const index = moto.reminders.findIndex(item => item.id === editingReminder.id);
+      if(index < 0){
+        toast('Este recordatorio ya no está disponible.', 'warn');
+        closeReminderModal();
+        return;
+      }
+      moto.reminders[index] = r;
+    } else {
+      moto.reminders.push(r);
+    }
 
     store.selected_moto = motoKey;
-    saveStore(store);
+    if(!saveStore(store)) return;
 
     toast('Recordatorio guardado ✅', 'ok', 1600);
     closeReminderModal();
@@ -956,6 +916,12 @@
   }
 
   function initReminders(){
+    on(qs('#remindersBody'), 'click', event => {
+      const button = event.target.closest('[data-action="edit-reminder"]');
+      if(!button) return;
+      const reminder = getMoto(loadStore()).reminders.find(item => item.id === button.dataset.remId);
+      if(reminder) openReminderModal(reminder);
+    });
     // Antes: creaba "Nuevo recordatorio" sin preguntar nada
     // Ahora: abre modal y guarda con info real
     on($btnAddReminder, 'click', ()=>{
