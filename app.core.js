@@ -190,7 +190,6 @@
   const $importFile = qs('#importFile');
 
   // Modal motos (agregar)
-  const $btnAddMoto  = qs('#btnAddMoto');
   const $motoModal   = qs('#motoModal');
   const $motoOverlay = qs('#motoOverlay');
   const $motoClose   = qs('#motoClose');
@@ -200,7 +199,6 @@
   const $motoKey     = qs('#motoKey');
 
   // ✅ eliminar moto (modal confirm)
-  const $btnDelMoto      = qs('#btnDelMoto');
   const $delMotoOverlay  = qs('#delMotoOverlay');
   const $delMotoModal    = qs('#delMotoModal');
   const $delMotoName     = qs('#delMotoName');
@@ -2154,9 +2152,9 @@ const diff = Number(gk) - Number(currentKm);
       $btnAddReminder,
       historyBody, $filterTipo, $searchTxt,
       $fabAdd, $btnMenu, $btnExport, $btnImport, $importFile,
-      $btnAddMoto, $motoClose, $motoCancel, $motoOverlay, $motoSave,
+      $motoClose, $motoCancel, $motoOverlay, $motoSave,
       $motoName, $motoKey,
-      $btnDelMoto, $delMotoOverlay, $delMotoModal, $delMotoName, $delMotoClose, $delMotoCancel, $delMotoConfirm,
+      $delMotoOverlay, $delMotoModal, $delMotoName, $delMotoClose, $delMotoCancel, $delMotoConfirm,
       $quickActions,
       $motoModal, $docsModal
     },

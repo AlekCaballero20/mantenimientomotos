@@ -6,7 +6,7 @@
       * Assets (css/js/png/svg/json): cache-first + actualización en background
 ============================================================================= */
 
-const VERSION = 'motolog-pwa-v7';
+const VERSION = 'motolog-pwa-v8';
 const APP_SHELL = [
   './',
   './index.html',

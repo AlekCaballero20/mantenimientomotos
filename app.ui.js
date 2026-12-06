@@ -10,7 +10,7 @@
   ✅ Modal Recordatorios (crear con nombre + fecha/km + desc)
   ✅ Moto select (persist + render)
   ✅ Filtros historial (tipo + búsqueda con debounce)
-  ✅ Menú simple (prompt) opcional
+  ✅ Menú de garaje y copias de seguridad
 ============================================================================= */
 
 (() => {
@@ -24,7 +24,7 @@
 
   const {
     refs,
-    on, qs,
+    on, qs, qsa,
     loadStore, saveStore, ensureStoreShape, defaultStore,
     getMotoKey, getMoto,
     todayISO, toast, setStatus, debounce,
@@ -46,9 +46,9 @@
     $btnAddReminder,
     $filterTipo, $searchTxt,
     $fabAdd, $btnMenu, $btnExport, $btnImport, $importFile,
-    $btnAddMoto, $motoClose, $motoCancel, $motoOverlay, $motoSave,
+    $motoClose, $motoCancel, $motoOverlay, $motoSave,
     $motoName, $motoKey,
-    $btnDelMoto, $delMotoOverlay, $delMotoModal, $delMotoName, $delMotoClose, $delMotoCancel, $delMotoConfirm,
+    $delMotoOverlay, $delMotoModal, $delMotoName, $delMotoClose, $delMotoCancel, $delMotoConfirm,
     $quickActions,
     $motoModal, $docsModal
   } = refs || {};
@@ -818,35 +818,6 @@
   /* =========================
      Menú simple (opcional)
   ========================= */
-  function openMenu(){
-    const store = loadStore();
-    const key = getMotoKey(store);
-    const motoName = store.motos?.[key]?.meta?.name || key;
-
-    const choice = prompt(
-      `Menú MotoLog (${motoName}):\n` +
-      '1) Exportar backup\n' +
-      '2) Importar backup\n' +
-      '3) Agregar moto\n' +
-      '4) Eliminar moto\n' +
-      '5) Ir a Dashboard\n' +
-      '6) Ir a Registrar\n' +
-      '7) Ir a Historial\n' +
-      '8) Nuevo recordatorio\n\n' +
-      'Escribe el número:'
-    );
-    const n = Number(choice);
-
-    if(n === 1) doExport();
-    if(n === 2) $btnImport?.click();
-    if(n === 3) openMotoModal();
-    if(n === 4) openDelMotoModal();
-    if(n === 5) activateTabById('tabDashboard', true);
-    if(n === 6) activateTabById('tabRegistrar', true);
-    if(n === 7) activateTabById('tabHistorial', true);
-    if(n === 8) { activateTabById('tabRecordatorios', true); openReminderModal(); }
-  }
-
   /* =========================
      Bindings UI
   ========================= */
@@ -970,7 +941,6 @@
   }
 
   function initMotoModal(){
-    on($btnAddMoto, 'click', openMotoModal);
     on($motoClose, 'click', closeMotoModal);
     on($motoCancel,'click', closeMotoModal);
     on($motoOverlay,'click', closeMotoModal);
@@ -985,7 +955,6 @@
   }
 
   function initDelMotoModal(){
-    on($btnDelMoto, 'click', openDelMotoModal);
     on($delMotoClose, 'click', closeDelMotoModal);
     on($delMotoCancel,'click', closeDelMotoModal);
     on($delMotoOverlay,'click', closeDelMotoModal);
@@ -1015,7 +984,39 @@
   }
 
   function initMenu(){
-    on($btnMenu, 'click', openMenu);
+    const menu = qs('#garageMenu');
+    if(!menu) return;
+
+    const actions = {
+      add: openMotoModal,
+      delete: openDelMotoModal,
+      export: doExport,
+      import: () => $btnImport?.click(),
+      reminder: () => {
+        activateTabById('tabRecordatorios');
+        openReminderModal();
+      }
+    };
+
+    on($btnMenu, 'click', () => {
+      const store = loadStore();
+      const key = getMotoKey(store);
+      qs('#garageMenuMoto').textContent = store.motos[key]?.meta?.name || key;
+      menu.showModal();
+    });
+
+    qsa('[data-menu-action]', menu).forEach(button => {
+      on(button, 'click', () => {
+        menu.close();
+        actions[button.dataset.menuAction]();
+      });
+    });
+
+    on(menu, 'click', event => {
+      if(event.target !== menu) return;
+      const { left, right, top, bottom } = menu.getBoundingClientRect();
+      if(event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) menu.close();
+    });
   }
 
   function initGlobalKeys(){

@@ -454,51 +454,120 @@ button:disabled,
    Tabs (aligned)
 ========================= */
 .tabs{
-  margin-top: 14px;
-  display:flex;
-  gap:10px;
-  flex-wrap:wrap;
+  margin-top: 2px;
+  padding: 5px;
+  border: 1px solid #d9e2d7;
+  border-radius: 18px;
+  background: #f8faf4;
 }
-
-.tab{
-  border:1px solid var(--line);
-  background: rgba(255,255,255,.72);
-  color: var(--muted);
-  border-radius: 14px;
-  padding: 10px 12px;
-  cursor:pointer;
-  transition: background var(--t-fast) ease, transform var(--t-fast) ease, box-shadow var(--t-fast) ease, color var(--t-fast) ease, border-color var(--t-fast) ease;
-  box-shadow: 0 6px 16px rgba(17,24,39,.05);
-  min-height: var(--tap);
-  white-space: nowrap;
+.tabs [role="tablist"]{
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
 }
-
-.tab:hover{
-  transform: translateY(-1px);
-  background: rgba(255,255,255,.96);
-  color: var(--ink);
+.tabs .tab{
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 4px;
+  border: 0;
+  border-radius: 13px;
+  background: transparent;
+  color: #465a50;
+  font-size: .875rem;
+  font-weight: 700;
+  box-shadow: none;
+  transform: none;
 }
-
-.tab.is-active{
-  color: var(--ink);
-  border-color: rgba(12,65,196,.18);
-  background: linear-gradient(135deg, rgba(12,65,196,.12), rgba(206,0,113,.08));
-  box-shadow: 0 12px 28px rgba(12,65,196,.10);
+.tabs .tab:hover{ background: #edf2e8; color: #182622; }
+.tabs .tab.is-active{ background: #245345; color: #fff; }
+.tab svg, .menuToggle svg{
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
-
 .tabpane{ display:none; margin-top: 14px; }
 .tabpane.is-active{ display:block; }
 
-/* Tabs compact + scroll suave en móvil */
-@media (max-width: 520px){
+.topbar .menuToggle{ display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+.garageMenu{
+  width: min(420px, calc(100% - 28px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 1px solid #d9e2d7;
+  border-radius: 22px;
+  background: #f8faf4;
+  color: #182622;
+  box-shadow: 0 20px 60px #18262242;
+}
+.garageMenu::backdrop{ background: #13241dc0; }
+.garageMenu__head{
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 18px 20px;
+  background: #213c32;
+  color: #f7f8f1;
+}
+.garageMenu__head h2, .garageMenu__head p{ margin: 0; }
+.garageMenu__head p{ margin-top: 3px; color: #d8e6da; overflow-wrap: anywhere; }
+.garageMenu__head .garageMenu__close{
+  background: #f8faf4;
+  color: #213c32;
+  font-size: 1.2rem;
+  box-shadow: none;
+}
+.garageMenu__body{ display:grid; gap:6px; padding:8px 16px 16px; }
+.garageMenu__body h3{ margin:10px 4px 3px; color:#495d51; font-size:.82rem; }
+.garageMenu__body button{
+  min-height: 46px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding: 10px 13px;
+  border: 1px solid #dce5d9;
+  border-radius: 11px;
+  background: #fff;
+  color: #20352d;
+  text-align: left;
+  white-space: normal;
+  box-shadow: none;
+}
+.garageMenu__body button:hover{ background:#e8f1e5; }
+.garageMenu__body .garageMenu__danger{
+  margin-top: 8px;
+  color: #8b3329;
+  border-color: #eddbd5;
+  background: #fff7f4;
+}
+@media (max-width: 600px){
   .tabs{
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    padding-bottom: 6px;
+    position: fixed;
+    z-index: 60;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+    padding: 6px max(5px, var(--safe-right)) calc(6px + var(--safe-bottom)) max(5px, var(--safe-left));
+    border-width: 1px 0 0;
+    border-radius: 17px 17px 0 0;
+    box-shadow: 0 -5px 20px #18262212;
   }
-  .tabs::-webkit-scrollbar{ height: 6px; }
-  .tabs::-webkit-scrollbar-thumb{ background: rgba(17,24,39,.14); border-radius: 999px; }
+  .tabs .tab{ flex-direction: column; gap: 3px; min-height: 53px; padding: 5px 1px; font-size: clamp(10px, 2.8vw, 12px); }
+  .container{ padding-bottom: calc(88px + var(--safe-bottom)); }
+  #fabAdd{ display: none; }
+  .garageMenu{ margin: auto auto max(12px, var(--safe-bottom)); }
+}
+@media print{
+  .tabs, #garageMenu{ display:none; }
 }
 
 /* =========================
@@ -1577,7 +1646,6 @@ kbd{
 .motoHero .summaryTitle{color:#fff;font-size:clamp(27px,4vw,48px);letter-spacing:-.045em}
 .motoHero .motoHero__photoWrap{background:#243b32;border-color:#5e7c6c}
 .motoHero .motoHero__edit{background:#dcf49e;color:#192923;border-color:#dcf49e}
-.tab.is-active,.tab.is-active:hover{background:#245345;color:white;border-color:#245345}
 .cardHead--split,.reminderSetup{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .reminderSetup[hidden]{display:none}
 .reminderSetup:not([hidden]),.agendaDocuments{margin-bottom:14px}
@@ -1600,9 +1668,6 @@ kbd{
   .garageDue{grid-template-columns:repeat(2,minmax(0,1fr))}
   .reminderSetup{align-items:flex-start;flex-direction:column}
   .garageDue__button strong{overflow-wrap:anywhere}
-  .tabs{display:block;overflow:visible}
-  .tabs [role="tablist"]{gap:4px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
-  .tab{padding:8px 1px;font-size:clamp(10px,2.68vw,14px);border-radius:10px}
 }
 
 .garageDue .garageDue__button{justify-items:start;align-content:start}

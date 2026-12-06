@@ -63,14 +63,33 @@
 
       <button class="iconBtn authBtn" id="authButton" type="button" title="Entrar con Google" aria-label="Entrar con Google">Entrar</button>
 
-      <button class="iconBtn" id="btnAddMoto" type="button" title="Agregar moto" aria-label="Agregar moto">＋</button>
-
-      <!-- ✅ NUEVO: eliminar moto -->
-      <button class="iconBtn" id="btnDelMoto" type="button" title="Eliminar moto" aria-label="Eliminar moto">🗑</button>
-
-      <button class="iconBtn" id="btnMenu" type="button" title="Menú" aria-label="Menú" aria-controls="mainContent">☰</button>
+      <button class="iconBtn menuToggle" id="btnMenu" type="button" aria-haspopup="dialog" aria-controls="garageMenu">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <span>Menú</span>
+      </button>
     </div>
   </header>
+
+  <dialog class="garageMenu" id="garageMenu" aria-labelledby="garageMenuTitle">
+    <header class="garageMenu__head">
+      <div>
+        <h2 id="garageMenuTitle">Menú</h2>
+        <p id="garageMenuMoto"></p>
+      </div>
+      <form method="dialog">
+        <button class="garageMenu__close" type="submit" aria-label="Cerrar menú" autofocus>×</button>
+      </form>
+    </header>
+    <div class="garageMenu__body">
+      <h3>Garaje</h3>
+      <button type="button" data-menu-action="add"><span>Agregar moto</span><span aria-hidden="true">＋</span></button>
+      <button type="button" data-menu-action="reminder"><span>Nuevo recordatorio</span><span aria-hidden="true">›</span></button>
+      <h3>Copias de seguridad</h3>
+      <button type="button" data-menu-action="export"><span>Exportar copia</span><span aria-hidden="true">↓</span></button>
+      <button type="button" data-menu-action="import"><span>Importar copia</span><span aria-hidden="true">↑</span></button>
+      <button class="garageMenu__danger" type="button" data-menu-action="delete">Eliminar moto seleccionada</button>
+    </div>
+  </dialog>
 
   <!-- =========================
        TOASTS + STATUS
@@ -98,7 +117,7 @@
           aria-controls="tabDashboard"
           aria-selected="true"
           aria-current="page"
-        >Garaje</button>
+        ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10H3z"/><path d="M8 20v-7h8v7"/></svg><span>Garaje</span></button>
 
         <button
           class="tab"
@@ -108,7 +127,7 @@
           data-tab="tabRegistrar"
           aria-controls="tabRegistrar"
           aria-selected="false"
-        >Registrar</button>
+        ><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="5"/><path d="M12 8v8m-4-4h8"/></svg><span>Registrar</span></button>
 
         <button
           class="tab"
@@ -118,7 +137,7 @@
           data-tab="tabRecordatorios"
           aria-controls="tabRecordatorios"
           aria-selected="false"
-        >Agenda</button>
+        ><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h2m4 0h2"/></svg><span>Agenda</span></button>
 
         <button
           class="tab"
@@ -128,7 +147,7 @@
           data-tab="tabDocumentos"
           aria-controls="tabDocumentos"
           aria-selected="false"
-        >Documentos</button>
+        ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/></svg><span>Documentos</span></button>
 
         <button
           class="tab"
@@ -138,7 +157,7 @@
           data-tab="tabHistorial"
           aria-controls="tabHistorial"
           aria-selected="false"
-        >Historial</button>
+        ><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Historial</span></button>
       </div>
     </nav>
 
