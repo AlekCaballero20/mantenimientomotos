@@ -26,10 +26,16 @@ function showPreview(report, motoKey, sourceName) {
     throw new Error(`El PDF corresponde a la placa ${report.plate}. Selecciona esa moto antes de importar.`);
   }
   preview.hidden = false;
-  element('p', `Destino: ${moto.meta.name} · Placa del PDF: ${report.plate}. El informe no trae kilometraje.`, preview);
+  element('p', `Destino: ${moto.meta.name} · Placa del PDF: ${report.plate}.`, preview);
   const billed = report.orders.filter(order => order.status === 'Facturada').reduce((sum, order) => sum + order.total, 0);
   element('p', `${report.orders.length} órdenes · Facturado: ${currency.format(billed)}${report.reportedTotal !== null ? ` · Total general del PDF: ${currency.format(report.reportedTotal)}` : ''}`, preview);
   const selectedOrders = [];
+  const kmLabel = element('label', '', preview);
+  kmLabel.className = 'check';
+  const confirmKm = element('input', '', kmLabel);
+  confirmKm.type = 'checkbox';
+  kmLabel.append(' Confirmo que el número al final de cada orden es el kilometraje.');
+  element('p', 'El informe muestra ese número sin etiqueta. Confírmalo solo si corresponde al odómetro. Las lecturas ya guardadas se conservan.', preview);
   report.orders.forEach(order => {
     const existing = findOrder(moto, order);
     const detail = element('details', '', preview);
@@ -37,10 +43,13 @@ function showPreview(report, motoKey, sourceName) {
     const label = element('label', '', detail);
     const checkbox = element('input', '', label);
     checkbox.type = 'checkbox';
+    const reading = Number(order.documentNumber);
+    const canFill = Number.isSafeInteger(reading) && reading > 0 && !existing?.km;
     checkbox.checked = !existing;
     checkbox.disabled = !!existing;
-    label.append(existing ? ' Ya está guardada' : ' Incluir esta orden');
-    selectedOrders.push({ order, checkbox });
+    label.append(existing ? (canFill ? ' Completar kilometraje de la orden guardada' : ' Ya está guardada') : ' Incluir esta orden');
+    if (canFill) element('p', `Número al final de la orden: ${ML.fmtKm(reading)}`, detail);
+    selectedOrders.push({ order, checkbox, existing, reading, canFill });
     if (order.notes) element('p', order.notes, detail);
     const items = element('ul', '', detail);
     order.items.forEach(item => element('li', `${item.referencia} · ${item.nombre} × ${item.cantidad} · ${currency.format(item.total)}`, items));
@@ -50,8 +59,21 @@ function showPreview(report, motoKey, sourceName) {
   });
   const button = element('button', 'Guardar órdenes seleccionadas', preview);
   button.type = 'button';
-  button.disabled = !selectedOrders.some(({ checkbox }) => checkbox.checked);
-  preview.onchange = () => { button.disabled = !selectedOrders.some(({ checkbox }) => checkbox.checked); };
+  const updateSelection = () => {
+    for (const { checkbox, existing, canFill } of selectedOrders) {
+      if (!existing) continue;
+      checkbox.disabled = !canFill || !confirmKm.checked;
+      if (checkbox.disabled) checkbox.checked = false;
+    }
+    button.disabled = !selectedOrders.some(({ checkbox }) => checkbox.checked);
+  };
+  confirmKm.addEventListener('change', () => {
+    for (const { checkbox, existing, canFill } of selectedOrders) {
+      if (existing && canFill) checkbox.checked = confirmKm.checked;
+    }
+  });
+  preview.onchange = updateSelection;
+  updateSelection();
   button.onclick = () => {
     const store = ML.loadStore();
     const target = store.motos[motoKey];
@@ -59,15 +81,27 @@ function showPreview(report, motoKey, sourceName) {
       statusLine.textContent = 'Cambió la moto seleccionada. Vuelve a abrir el PDF para confirmar el destino.';
       return;
     }
-    const additions = selectedOrders.filter(({ order, checkbox }) => checkbox.checked && !findOrder(target, order));
-    if (!additions.length) {
+    const additions = [];
+    let completed = 0;
+    const created = new Date().toISOString();
+    for (const { order, checkbox, reading, canFill } of selectedOrders) {
+      if (!checkbox.checked || checkbox.disabled) continue;
+      const existing = findOrder(target, order);
+      const km = confirmKm.checked && canFill ? reading : 0;
+      if (!existing) additions.push({ order, km });
+      else if (!existing.km && km) {
+        existing.km = km;
+        existing.updated_at = created;
+        completed++;
+      }
+    }
+    if (!additions.length && !completed) {
       statusLine.textContent = 'Las órdenes seleccionadas ya están guardadas.';
       return;
     }
-    const created = new Date().toISOString();
-    target.events.push(...additions.map(({ order }) => ({
+    target.events.push(...additions.map(({ order, km }) => ({
       id: `work-order-${report.plate}-${order.orderNumber}-${order.documentNumber}`,
-      tipo: 'mantenimiento', fecha: order.date, km: 0, created_at: created,
+      tipo: 'mantenimiento', fecha: order.date, km, created_at: created,
       descripcion: `Orden ${order.orderNumber} · ${order.title}`,
       costo: order.status === 'Facturada' ? order.total : null,
       maintenance: {
@@ -83,7 +117,11 @@ function showPreview(report, motoKey, sourceName) {
       statusLine.textContent = 'No se pudo guardar el historial. Los registros anteriores siguen disponibles.';
       return;
     }
-    statusLine.textContent = `Se agregaron ${additions.length} órdenes. Puedes consultarlas en Historial.`;
+    statusLine.textContent = [
+      additions.length ? `Órdenes agregadas: ${additions.length}.` : '',
+      completed ? `Lecturas completadas: ${completed}.` : '',
+      'Puedes consultarlas en Historial.'
+    ].filter(Boolean).join(' ');
     preview.hidden = true;
     preview.replaceChildren();
     ML.fullRender();

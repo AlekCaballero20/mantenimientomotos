@@ -1738,7 +1738,7 @@
           <p class="activityList__title">${safeText(humanType(event.tipo))}</p>
           <strong>${safeText(event.fecha || '—')}</strong>
         </div>
-        <div class="activityList__meta">${fmtKm(event.km)} km${resolveEventCost(event) ? ` · ${money(Math.round(resolveEventCost(event)))}` : ''}</div>
+        <div class="activityList__meta">${event.km ? fmtKm(event.km) + ' km' : 'Kilometraje sin registrar'}${resolveEventCost(event) ? ` · ${money(Math.round(resolveEventCost(event)))}` : ''}</div>
         <div class="activityList__trail">${safeText((event.descripcion || '').slice(0, 110) || 'Sin descripcion')}</div>
       </li>
     `).join('') + `
@@ -1840,7 +1840,7 @@ const diff = Number(gk) - Number(currentKm);
     if($dashboardSubtitle){
       if(events.length){
         const lastDashEvent = events[events.length - 1];
-        $dashboardSubtitle.textContent = `${events.length} ${events.length === 1 ? 'registro' : 'registros'}. Ultimo movimiento: ${humanType(lastDashEvent.tipo)} el ${lastDashEvent.fecha} en ${fmtKm(lastDashEvent.km)} km.`;
+        $dashboardSubtitle.textContent = `${events.length} ${events.length === 1 ? 'registro' : 'registros'}. Ultimo movimiento: ${humanType(lastDashEvent.tipo)} el ${lastDashEvent.fecha} · ${lastDashEvent.km ? fmtKm(lastDashEvent.km) + " km" : "kilometraje sin registrar"}.`;
       } else {
         $dashboardSubtitle.textContent = 'Aun no hay historial. Empieza por gasolina, mantenimiento o un sintoma y el panel te ira mostrando patrones.';
       }

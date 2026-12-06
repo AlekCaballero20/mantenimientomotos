@@ -483,7 +483,7 @@
         eyebrow: 'Mantenimiento con memoria',
         title: checks.length ? `Se va a guardar: ${checks.join(', ')}.` : 'Marca lo que si revisaste o cambiaste.',
         body: lastMaintenance
-          ? `Ultimo mantenimiento: ${lastMaintenance.fecha} en ${ML.fmtKm(lastMaintenance.km)} km. Esto ayuda a que alertas y recordatorios dejen de ser genericos.`
+          ? `Ultimo mantenimiento: ${lastMaintenance.fecha} ${lastMaintenance.km ? `· ${ML.fmtKm(lastMaintenance.km)} km.` : "· Kilometraje sin registrar."}`
           : 'Tu primer mantenimiento registrado va a empezar a alimentar recordatorios automaticos y contexto historico.',
         meta: [
           currentKm ? `Km actual: ${ML.fmtKm(currentKm)} km` : '',
@@ -543,6 +543,7 @@
       on(el, 'change', refreshRegistrarInsights);
     });
 
+    window.addEventListener('motolog:render', refreshRegistrarInsights);
     window.addEventListener('motolog:form-type', refreshRegistrarInsights);
     window.addEventListener('motolog:form-cleared', refreshRegistrarInsights);
     window.addEventListener('motolog:store-replaced', () => {
