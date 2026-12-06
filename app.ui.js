@@ -712,7 +712,8 @@
     const newKeys = Object.keys(store.motos || {});
     store.selected_moto = newKeys[0] || 'apache200';
 
-    saveStore(store);
+    if(!saveStore(store)) return;
+    window.dispatchEvent(new CustomEvent('motolog:moto-deleted', { detail: key }));
     hydrateMotoSelect(store, store.selected_moto);
 
     toast('Moto eliminada 🗑️', 'ok', 1600);

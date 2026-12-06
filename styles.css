@@ -1712,3 +1712,63 @@ kbd{
 #historyPdfPreview summary { cursor: pointer; }
 #historyPdfPreview button { margin-top: .6rem; }
 [data-maintenance-review] li + li { margin-top: .45rem; }
+
+/* Archivos de la moto */
+.motoFiles{
+  margin-bottom: 16px;
+  padding: 16px;
+  border: 1px solid #dbe4d9;
+  border-radius: 16px;
+  background: #f5f8f0;
+}
+.motoFiles h3, .motoFiles p{ margin: 0 0 8px; }
+#motoFilesVehicle{ color: #4e6257; }
+#motoFileForm{
+  margin: 12px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) auto;
+  gap: 6px 12px;
+  align-items: end;
+}
+#motoFileForm label{ grid-row: 1; }
+#motoFileForm > :is(select,input,button){ grid-row: 2; min-width: 0; }
+#motoFileInput{ width: 100%; }
+#motoFilesStatus:empty, #motoFileViewerStatus:empty{ display: none; }
+.motoFiles__list{ display: grid; gap: 6px; list-style: none; margin: 8px 0 0; padding: 0; }
+.motoFiles__list li{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  background: #fff;
+}
+.motoFiles__list li > div:first-child{ flex: 1 1 180px; min-width: 0; }
+.motoFiles__list strong, .motoFiles__list span{ display: block; overflow-wrap: anywhere; }
+.motoFiles__list span{ color: #4e6257; font-size: .85rem; }
+.motoFiles__list button + button{ margin-left: 6px; }
+.motoFileViewer{
+  width: min(900px, calc(100% - 18px));
+  height: calc(100dvh - 24px);
+  max-height: none;
+  padding: 10px;
+  border: 1px solid #dbe4d9;
+  border-radius: 14px;
+  background: #f8faf5;
+}
+.motoFileViewer[open]{ display: flex; flex-direction: column; }
+.motoFileViewer::backdrop{ background: #13241dc9; }
+.motoFileViewer__head, .motoFileViewer__tools{ display: flex; align-items: center; gap: 6px; }
+.motoFileViewer__head{ justify-content: space-between; }
+.motoFileViewer__head h3{ margin: 0; overflow-wrap: anywhere; }
+.motoFileViewer__tools{ flex-wrap: wrap; margin-block: 6px; }
+.motoFileViewer__tools [hidden]{ display: none; }
+.motoFileViewer__content{ flex: 1; overflow: auto; background: #e7eee6; }
+.motoFileViewer__content :is(img,canvas){ display: block; width: auto; max-width: 100%; height: auto; margin-inline: auto; }
+.motoFileViewer__content.is-zoomed :is(img,canvas){ width: 180%; max-width: none; }
+@media (max-width: 620px){
+  #motoFileForm{ grid-template-columns: minmax(0, 1fr); }
+  #motoFileForm > :is(label,select,input,button){ grid-row: auto; }
+}

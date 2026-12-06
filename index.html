@@ -590,8 +590,46 @@
       <section class="card">
         <div class="cardHead">
           <h2 class="cardTitle">Documentos</h2>
-          <p class="cardSub">Registra la fecha de vencimiento que figura en cada documento.</p>
+          <p class="cardSub">Guarda los archivos de tu moto y consulta sus vencimientos.</p>
         </div>
+
+        <section class="motoFiles" aria-labelledby="motoFilesTitle">
+          <div>
+            <h3 id="motoFilesTitle">Archivos de la moto</h3>
+            <p id="motoFilesVehicle"></p>
+          </div>
+          <form id="motoFileForm" aria-label="Guardar un documento">
+            <label for="motoFileType">Tipo de documento</label>
+            <select id="motoFileType">
+              <option value="soat">SOAT</option>
+              <option value="rtm">Tecnomecánica</option>
+              <option value="propiedad">Tarjeta de propiedad</option>
+              <option value="impuesto">Impuesto</option>
+              <option value="otro">Otro documento</option>
+            </select>
+            <label class="motoFiles__picker" for="motoFileInput">Elegir PDF o foto</label>
+            <input id="motoFileInput" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" aria-describedby="motoFilesHelp" />
+            <button type="submit">Guardar archivo</button>
+          </form>
+          <p class="help" id="motoFilesHelp">PDF, JPG, PNG o WebP, hasta 20 MB por archivo. Se abre sin conexión en esta instalación. Los archivos no se sincronizan ni se incluyen en la copia JSON.</p>
+          <p id="motoFilesStatus" role="status"></p>
+          <ul id="motoFilesList" class="motoFiles__list"></ul>
+        </section>
+
+        <dialog id="motoFileViewer" class="motoFileViewer" aria-labelledby="motoFileViewerTitle">
+          <header class="motoFileViewer__head">
+            <h3 id="motoFileViewerTitle"></h3>
+            <form method="dialog"><button class="ghost" type="submit" autofocus>Cerrar</button></form>
+          </header>
+          <div class="motoFileViewer__tools">
+            <button id="motoFilePrevious" class="ghost" type="button" hidden>Anterior</button>
+            <span id="motoFilePage" role="status"></span>
+            <button id="motoFileNext" class="ghost" type="button" hidden>Siguiente</button>
+            <button id="motoFileZoom" class="ghost" type="button" aria-pressed="false" hidden>Ampliar</button>
+          </div>
+          <p id="motoFileViewerStatus" role="status"></p>
+          <div id="motoFileContent" class="motoFileViewer__content"></div>
+        </dialog>
 
         <div class="grid2">
           <article class="card miniCard" aria-label="SOAT">
@@ -914,6 +952,7 @@
   <script defer src="./firebase.sync.js"></script>
   <script defer src="./garage.js"></script>
   <script type="module" src="./service-orders-ui.js"></script>
+  <script type="module" src="./moto-files.js"></script>
 
 </body>
 </html>
