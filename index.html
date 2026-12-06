@@ -628,6 +628,14 @@
             <button id="motoFileZoom" class="ghost" type="button" aria-pressed="false" hidden>Ampliar</button>
           </div>
           <p id="motoFileViewerStatus" role="status"></p>
+          <form id="motoFileUnlock" class="motoFileUnlock" hidden>
+            <label for="motoFilePassword">Contraseña del PDF</label>
+            <input id="motoFilePassword" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="motoFileViewerStatus" required />
+            <div>
+              <button id="motoFileShowPassword" class="ghost" type="button" aria-controls="motoFilePassword" aria-pressed="false">Mostrar contraseña</button>
+              <button type="submit">Abrir PDF</button>
+            </div>
+          </form>
           <div id="motoFileContent" class="motoFileViewer__content"></div>
         </dialog>
 

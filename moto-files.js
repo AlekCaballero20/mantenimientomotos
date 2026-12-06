@@ -12,6 +12,9 @@ const previous = byId('motoFilePrevious');
 const next = byId('motoFileNext');
 const zoom = byId('motoFileZoom');
 const counter = byId('motoFilePage');
+const unlock = byId('motoFileUnlock');
+const password = byId('motoFilePassword');
+const showPassword = byId('motoFileShowPassword');
 const maxBytes = 20 * 1024 * 1024;
 let database;
 let currentView;
@@ -182,9 +185,19 @@ async function renderPage(view, number) {
   }
 }
 
+function resetPasswordForm() {
+  unlock.hidden = true;
+  password.value = '';
+  password.type = 'password';
+  password.removeAttribute('aria-invalid');
+  showPassword.setAttribute('aria-pressed', 'false');
+  showPassword.textContent = 'Mostrar contraseña';
+}
+
 async function openDocument(doc) {
   const view = { page: 1 };
   currentView = view;
+  resetPasswordForm();
   content.replaceChildren();
   content.classList.remove('is-zoomed');
   zoom.setAttribute('aria-pressed', 'false');
@@ -210,16 +223,45 @@ async function openDocument(doc) {
     if (currentView !== view) return;
     pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdfjs/pdf.worker.min.js', import.meta.url).href;
     view.task = pdfjs.getDocument({ data, isEvalSupported: false, useWasm: false });
+    view.task.onPassword = (submitPassword, reason) => {
+      if (currentView !== view) return;
+      const wrong = reason === pdfjs.PasswordResponses.INCORRECT_PASSWORD;
+      view.submitPassword = submitPassword;
+      unlock.hidden = false;
+      password.setAttribute('aria-invalid', String(wrong));
+      viewerStatus.textContent = wrong ? 'Contraseña incorrecta. Intenta de nuevo.' : 'Escribe la contraseña para abrir este PDF.';
+      password.focus();
+    };
     view.pdf = await view.task.promise;
     if (currentView !== view) return;
     previous.hidden = next.hidden = view.pdf.numPages < 2;
     await renderPage(view, 1);
   } catch (error) {
-    if (currentView === view) viewerStatus.textContent = error.name === 'PasswordException'
-      ? 'Este PDF está protegido con contraseña. Guarda una copia que se pueda abrir sin clave.'
-      : 'No se pudo abrir el PDF.';
+    if (currentView === view) {
+      view.submitPassword = undefined;
+      resetPasswordForm();
+      viewerStatus.textContent = 'No se pudo abrir el PDF.';
+    }
   }
 }
+
+unlock.addEventListener('submit', event => {
+  event.preventDefault();
+  const view = currentView;
+  if (!view?.submitPassword || !password.value) return;
+  const submit = view.submitPassword;
+  const value = password.value;
+  view.submitPassword = undefined;
+  resetPasswordForm();
+  viewerStatus.textContent = 'Abriendo PDF…';
+  submit(value);
+});
+showPassword.addEventListener('click', () => {
+  const visible = password.type === 'password';
+  password.type = visible ? 'text' : 'password';
+  showPassword.setAttribute('aria-pressed', String(visible));
+  showPassword.textContent = visible ? 'Ocultar contraseña' : 'Mostrar contraseña';
+});
 
 previous.addEventListener('click', () => renderPage(currentView, currentView.page - 1));
 next.addEventListener('click', () => renderPage(currentView, currentView.page + 1));
@@ -231,6 +273,7 @@ zoom.addEventListener('click', () => {
 viewer.addEventListener('close', () => {
   const view = currentView;
   currentView = undefined;
+  resetPasswordForm();
   if (view?.url) URL.revokeObjectURL(view.url);
   view?.task?.destroy().catch(() => {});
   content.replaceChildren();

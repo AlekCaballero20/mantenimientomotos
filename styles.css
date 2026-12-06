@@ -1765,6 +1765,10 @@ kbd{
 .motoFileViewer__head h3{ margin: 0; overflow-wrap: anywhere; }
 .motoFileViewer__tools{ flex-wrap: wrap; margin-block: 6px; }
 .motoFileViewer__tools [hidden]{ display: none; }
+.motoFileUnlock:not([hidden]){ display: grid; gap: 8px; margin-bottom: 10px; }
+.motoFileUnlock input{ width: 100%; min-width: 0; }
+.motoFileUnlock > div{ display: flex; flex-wrap: wrap; gap: 6px; }
+.motoFileUnlock input[aria-invalid="true"]{ border-color: #a34a3d; }
 .motoFileViewer__content{ flex: 1; overflow: auto; background: #e7eee6; }
 .motoFileViewer__content :is(img,canvas){ display: block; width: auto; max-width: 100%; height: auto; margin-inline: auto; }
 .motoFileViewer__content.is-zoomed :is(img,canvas){ width: 180%; max-width: none; }
