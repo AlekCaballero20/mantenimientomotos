@@ -833,10 +833,9 @@
 
     ($quickActions || []).forEach(btn=>{
       on(btn, 'click', ()=>{
-        const go = btn.getAttribute('data-go') || 'tabRegistrar';
-        const type = btn.getAttribute('data-type') || 'mantenimiento';
+        const { go, type } = btn.dataset;
         activateTabById(go, true);
-        showFormForType(type);
+        if(go === 'tabRegistrar' && type) showFormForType(type);
       });
     });
 

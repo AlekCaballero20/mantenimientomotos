@@ -207,7 +207,7 @@
   const $delMotoConfirm  = qs('#delMotoConfirm');
 
   // Quick actions
-  const $quickActions = qsa('.qaBtn');
+  const $quickActions = qsa('button[data-go]');
 
   /* =========================
      Estado
