@@ -373,7 +373,10 @@
         <section class="aiImport" aria-labelledby="historyImportTitle">
           <strong id="historyImportTitle">Importar histórico de órdenes</strong>
           <p>Selecciona el PDF del taller para revisar las órdenes antes de agregarlas a la moto activa.</p>
-          <input id="historyPdf" type="file" accept=".pdf,application/pdf" aria-labelledby="historyImportTitle" />
+          <label class="historyPdfPicker">
+            <span>Seleccionar PDF</span>
+            <input id="historyPdf" type="file" accept=".pdf,application/pdf" />
+          </label>
           <p id="historyPdfStatus" role="status"></p>
           <div id="historyPdfPreview" hidden></div>
         </section>
