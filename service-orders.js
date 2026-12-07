@@ -104,3 +104,49 @@ export function buildReviewPrompt(event, history) {
     JSON.stringify({ ordenActual: context(event), historial: prior.map(context) }, null, 2)
   ].join('\n\n');
 }
+
+export function workshopQuestions(event, history) {
+  const order = event.maintenance?.serviceOrder;
+  const items = (order?.items || []).filter(billable);
+  const description = normalize([event.descripcion, order?.technicianNotes, ...items.map(item => item.nombre)].join(' '));
+  const questions = [];
+  const add = (id, title, text) => questions.push({ id, title, text });
+
+  if (order && order.status !== 'Facturada') {
+    add('authorization', 'Confirmar qué está autorizado', '¿Qué trabajos ya están autorizados, cuáles siguen pendientes y cuál es el total final de lo que sí autorizamos?');
+  }
+  if (/KIT (?:DE )?ARRASTRE/.test(description)) {
+    const lastReplacement = history.filter(entry => entry.fecha < event.fecha &&
+      [undefined, '', 'Facturada'].includes(entry.maintenance?.serviceOrder?.status) &&
+      entry.maintenance?.serviceOrder?.items?.some(item => billable(item) && /KIT (?:DE )?ARRASTRE/.test(normalize(item.nombre))))
+      .sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
+    const context = lastReplacement
+      ? `El historial tiene un kit facturado el ${lastReplacement.fecha}. `
+      : 'No encontré un cambio anterior del kit entre las órdenes registradas. ';
+    add('drive-kit', 'Verificar el desgaste del kit de arrastre',
+      context + '¿Me muestran fotos de los piñones y de la cadena, la medición que justifica cambiar el kit y qué piezas incluye el precio?');
+  }
+  if (/ESTRIAS|EJE (?:DE )?SALIDA/.test(description) && /DESGASTE|DEFORMACION|HOLGURA|ESTRIAS/.test(description)) {
+    const seal = items.some(item => /RETENEDOR.*SALIDA|RETEN.*SALIDA/.test(normalize(item.nombre)));
+    add('output-shaft', 'Aclarar el estado del eje de salida',
+      `${seal ? 'Veo un retenedor de salida en el detalle. ' : ''}¿El trabajo incluye intervenir el eje o solo el kit y sus piezas? ¿Cómo comprobarán que el piñón nuevo queda firme y qué garantía darán si el eje conserva desgaste?`);
+  }
+  const repeat = compareMaintenance(event, history).find(({ item }) =>
+    !/ACEITE|FILTRO|LAVAD|LUBRIC|TENSION|ANALISIS DE GASES/.test(normalize(item.nombre)));
+  if (repeat) {
+    add('repeat', 'Revisar una pieza o trabajo repetido',
+      `Veo «${repeat.item.nombre}» también en una orden del ${repeat.previous.fecha}. ¿Qué motivó cobrarlo de nuevo y aplica alguna garantía del trabajo anterior?`);
+  }
+  if (items.some(item => /MANTENIMIENTO GENERAL/.test(normalize(item.nombre)))) {
+    add('labor', 'Separar los cobros de mano de obra', '¿Qué incluye el mantenimiento general y qué trabajos se cobran aparte? ¿Me confirman que cada servicio se cobra una sola vez?');
+  }
+  add('evidence', 'Guardar el diagnóstico y la garantía', '¿Me pueden indicar qué fotos o mediciones respaldan los cambios, qué piezas se reemplazaron y qué garantía queda por escrito?');
+  return questions;
+}
+
+export function workshopPending(event) {
+  const tracked = event.workshopFollowUp;
+  if (tracked?.questions) return Object.values(tracked.questions).filter(question => question.state !== 'answered').length;
+  const status = event.maintenance?.serviceOrder?.status;
+  return status === 'Pendiente' || status === 'En-Proceso' ? 1 : 0;
+}

@@ -28,6 +28,17 @@
         date: next.next_date, days: next.due_in_days, targetKm: next.next_km,
         km: next.due_in_km, status: next.status, tab: 'tabRecordatorios' });
     }
+    for (const event of moto.events) {
+      const followUp = event.workshopFollowUp;
+      if (!followUp?.checkOn || !Object.values(followUp.questions || {}).some(question => question.state !== 'answered')) continue;
+      const date = followUp.checkOn;
+      const timing = log.docStatus(date);
+      if (timing.days == null) continue;
+      const number = event.maintenance?.orderNumber;
+      entries.push({ id: JSON.stringify([key, 'workshop', event.id]), key,
+        name: number ? `Taller · Orden ${number}` : 'Seguimiento del taller',
+        date, days: timing.days, status: timing.status, tab: 'tabRecordatorios', orderId: event.id });
+    }
     return entries;
   }
 
@@ -66,7 +77,8 @@
           motoSelect.value = entry.key;
           motoSelect.dispatchEvent(new Event('change', { bubbles: true }));
         }
-        log.activateTabById(entry.tab, true);
+        if (entry.orderId) log.openOrderDetailModal(entry.orderId);
+        else log.activateTabById(entry.tab, true);
       });
       item.append(button);
       return item;

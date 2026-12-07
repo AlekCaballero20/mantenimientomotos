@@ -880,6 +880,7 @@
       km,
       descripcion,
       costo: currentType === 'odometro' ? null : costo,
+      ...(existing?.workshopFollowUp ? { workshopFollowUp: existing.workshopFollowUp } : {}),
       created_at: existing?.created_at || new Date().toISOString(),
       updated_at: existing ? new Date().toISOString() : undefined
     };
@@ -1985,6 +1986,7 @@ const diff = Number(gk) - Number(currentKm);
         <div><strong>Total de la orden</strong><span>${money(so.total ?? e.costo ?? 0) || '$0'}</span></div>
         <div><strong>Garantia</strong><span>${so.warrantyDays ? `${safeText(so.warrantyDays)} dias` : '—'}${so.warrantyUntil ? ` · hasta ${safeText(so.warrantyUntil)}` : ''}</span></div>
       </div>
+      <section class="aiImport workshopFollowUp" data-workshop-follow-up></section>
       <div class="tableWrap">
         <table class="table orderDetailTable">
           <thead><tr><th>Categoria</th><th>Sistema</th><th>Ref</th><th>Item</th><th>Cant.</th><th>Unit.</th><th>Total</th><th>Garantia</th></tr></thead>
@@ -2011,11 +2013,16 @@ const diff = Number(gk) - Number(currentKm);
       <section class="aiImport" data-maintenance-review></section>
     `;
     window.dispatchEvent(new CustomEvent('motolog:order-detail', {
-      detail: { event: e, history: moto.events, container: qs('[data-maintenance-review]', $orderDetailBody) }
+      detail: {
+        event: e, history: moto.events, motoKey: getMotoKey(store),
+        followUp: qs('[data-workshop-follow-up]', $orderDetailBody),
+        container: qs('[data-maintenance-review]', $orderDetailBody)
+      }
     }));
     if($orderDetailOverlay) $orderDetailOverlay.classList.remove('hidden');
     $orderDetailModal.classList.remove('hidden');
     $orderDetailModal.setAttribute('aria-hidden','false');
+    $orderDetailBody.scrollTop = 0;
   }
 
   function renderHistory(store){
@@ -2173,7 +2180,7 @@ const diff = Number(gk) - Number(currentKm);
     todayISO, toast, setStatus, debounce,
     activateTabById, initTabs,
     showFormForType, closeForm, buildEventFromForm, pushEvent, editEvent,
-    openDocsModal, closeDocsModal, saveDocsFromModal,
+    openDocsModal, closeDocsModal, saveDocsFromModal, openOrderDetailModal,
     getCurrentKm, computeReminderNext, docStatus, fullRender
   };
 

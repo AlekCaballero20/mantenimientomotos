@@ -1,4 +1,4 @@
-import { readOrderPdf, compareMaintenance, buildReviewPrompt } from './service-orders.js';
+import { readOrderPdf, compareMaintenance, buildReviewPrompt, workshopQuestions, workshopPending } from './service-orders.js';
 
 const ML = window.MotoLog;
 const fileInput = document.querySelector('#historyPdf');
@@ -148,7 +148,137 @@ fileInput.addEventListener('change', async () => {
   }
 });
 
-window.addEventListener('motolog:order-detail', ({ detail: { event, history, container } }) => {
+async function copyText(text) {
+  if (window.MotoLogAndroid) window.MotoLogAndroid.copyReview(text);
+  else await navigator.clipboard.writeText(text);
+}
+
+function renderWorkshopFollowUp({ event, history, motoKey, followUp }) {
+  const saved = event.workshopFollowUp || {};
+  const byId = new Map(workshopQuestions(event, history).map(question => [question.id, question]));
+  for (const [id, question] of Object.entries(saved.questions || {})) {
+    if (!byId.has(id) && question?.text) byId.set(id, { id, title: question.title, text: question.text });
+  }
+
+  element('h3', 'Preguntas para el taller', followUp);
+  element('p', 'Revisa las sugerencias, copia las pendientes y registra lo que te responda el taller.', followUp);
+  const form = element('form', '', followUp);
+  const rows = [...byId.values()].map(question => {
+    const previous = saved.questions?.[question.id];
+    const section = element('section', '', form);
+    section.className = 'workshopQuestion';
+    element('strong', question.title, section);
+    element('p', question.text, section);
+    const label = element('label', 'Estado ', section);
+    const select = element('select', '', label);
+    select.setAttribute('aria-label', `Estado: ${question.title}`);
+    for (const [value, name] of [['pending', 'Por preguntar'], ['asked', 'En espera de respuesta'], ['answered', 'Resuelta']]) {
+      const option = element('option', name, select);
+      option.value = value;
+    }
+    select.value = previous?.state || 'pending';
+    if (!select.value) select.value = 'pending';
+    const details = element('details', '', section);
+    element('summary', previous?.answer ? 'Ver o editar respuesta' : 'Anotar respuesta', details);
+    const answer = element('textarea', '', details);
+    answer.setAttribute('aria-label', `Respuesta: ${question.title}`);
+    answer.rows = 2;
+    answer.maxLength = 2000;
+    answer.value = previous?.answer || '';
+    return { question, select, answer };
+  });
+  const dateLabel = element('label', 'Volver a consultar el ', form);
+  const date = element('input', '', dateLabel);
+  date.type = 'date';
+  date.value = saved.checkOn || '';
+  element('p', 'La fecha aparece en Agenda y activa un aviso si tienes habilitadas las notificaciones de Android.', form);
+  const actions = element('div', '', form);
+  actions.className = 'actions';
+  const copy = element('button', 'Copiar preguntas pendientes', actions);
+  copy.type = 'button';
+  copy.className = 'secondary';
+  const save = element('button', 'Guardar seguimiento', actions);
+  save.type = 'submit';
+  const status = element('p', '', form);
+  status.setAttribute('role', 'status');
+
+  copy.onclick = async () => {
+    const pending = rows.filter(row => row.select.value !== 'answered');
+    if (!pending.length) {
+      status.textContent = 'Todas las preguntas están resueltas.';
+      return;
+    }
+    const orderLabel = event.maintenance?.orderNumber ? ` la orden ${event.maintenance.orderNumber}` : ' el mantenimiento';
+    const message = `Hola, antes de cerrar${orderLabel} quisiera confirmar lo siguiente:\n\n` +
+      pending.map(({ question }, index) => `${index + 1}. ${question.text}`).join('\n\n');
+    try {
+      await copyText(message);
+      status.textContent = 'Preguntas copiadas.';
+    } catch {
+      const fallback = form.querySelector('[data-copy-questions]') || element('textarea', '', form);
+      fallback.dataset.copyQuestions = '';
+      fallback.readOnly = true;
+      fallback.setAttribute('aria-label', 'Preguntas para copiar');
+      fallback.value = message;
+      fallback.select();
+      status.textContent = 'Selecciona y copia el mensaje.';
+    }
+  };
+
+  form.addEventListener('submit', submit => {
+    submit.preventDefault();
+    const store = ML.loadStore();
+    const latest = store.motos[motoKey]?.events.find(entry => entry.id === event.id);
+    if (!latest) {
+      status.textContent = 'La orden ya no está disponible.';
+      return;
+    }
+    const questions = Object.fromEntries(rows.map(({ question, select, answer }) => [
+      question.id, { title: question.title, text: question.text, state: select.value, answer: answer.value.trim() }
+    ]));
+    latest.workshopFollowUp = { checkOn: date.value || null, questions };
+    latest.updated_at = new Date().toISOString();
+    if (!ML.saveStore(store)) {
+      status.textContent = 'No se pudo guardar el seguimiento.';
+      return;
+    }
+    status.textContent = workshopPending(latest)
+      ? 'Seguimiento guardado en Agenda.'
+      : 'Seguimiento guardado. Todas las preguntas quedaron resueltas.';
+    ML.fullRender();
+  });
+}
+
+function renderWorkshopAgenda(store) {
+  const agenda = document.getElementById('workshopAgenda');
+  if (!agenda) return;
+  const entries = ML.getMoto(store).events.filter(event => event.tipo === 'mantenimiento' && workshopPending(event))
+    .sort((a, b) => (a.workshopFollowUp?.checkOn || '9999').localeCompare(b.workshopFollowUp?.checkOn || '9999') || b.fecha.localeCompare(a.fecha));
+  agenda.replaceChildren();
+  if (!entries.length) {
+    element('li', 'No tienes seguimientos pendientes para esta moto.', agenda);
+    return;
+  }
+  for (const event of entries) {
+    const row = element('li', '', agenda);
+    const label = event.maintenance?.orderNumber ? `Orden ${event.maintenance.orderNumber}` : 'Mantenimiento';
+    const button = element('button', `Revisar ${label}`, row);
+    button.type = 'button';
+    button.className = 'ghost';
+    button.onclick = () => ML.openOrderDetailModal(event.id);
+    const date = event.workshopFollowUp?.checkOn;
+    const pending = event.workshopFollowUp ? `${workshopPending(event)} por resolver` : 'Orden abierta';
+    const timing = date ? ` · ${date < ML.todayISO() ? 'Vencido desde' : 'Consultar el'} ${date}` : '';
+    element('span', pending + timing, row);
+  }
+}
+
+window.addEventListener('motolog:render', ({ detail }) => renderWorkshopAgenda(detail));
+renderWorkshopAgenda(ML.loadStore());
+
+window.addEventListener('motolog:order-detail', ({ detail }) => {
+  const { event, history, container } = detail;
+  renderWorkshopFollowUp(detail);
   element('h3', 'Comparación con el historial', container);
   const order = event.maintenance?.serviceOrder;
   if (order?.status && order.status !== 'Facturada') {
@@ -202,8 +332,7 @@ window.addEventListener('motolog:order-detail', ({ detail: { event, history, con
   message.setAttribute('role', 'status');
   button.onclick = async () => {
     try {
-      if (window.MotoLogAndroid) window.MotoLogAndroid.copyReview(prompt);
-      else await navigator.clipboard.writeText(prompt);
+      await copyText(prompt);
       message.textContent = 'Consulta copiada. Pégala en ChatGPT para revisar el diagnóstico, los cargos y las preguntas para el taller.';
     } catch {
       const area = element('textarea', '', container);
